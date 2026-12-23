@@ -1,106 +1,68 @@
-#include <glad/gl.h>
-#include <GLFW/glfw3.h>
-#include <glm/glm.hpp>
+#include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
+#include <GLFW/glfw3.h>     // GLFW: 窗口和输入管理器， FrameWork
 
 #include <iostream>
 
-#ifdef _WIN32
-// Ask NVIDIA Optimus / AMD PowerXpress laptops to prefer the discrete GPU.
-extern "C" {
-__declspec(dllexport) unsigned long NvOptimusEnablement = 0x00000001;
-__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
-}
-#endif
-
-namespace {
-
-void glfw_error_callback(int error, const char* description) {
-    std::cerr << "GLFW error (" << error << "): " << description << '\n';
-}
-
-void framebuffer_size_callback(GLFWwindow* /*window*/, int width, int height) {
+// 调整window大小时, 视口大小应同步改变. 
+void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     glViewport(0, 0, width, height);
 }
 
-const char* gl_string(GLenum name) {
-    const GLubyte* value = glGetString(name);
-    return value != nullptr ? reinterpret_cast<const char*>(value) : "unknown";
+void processInput(GLFWwindow* window) {
+    // 如果没有按下 esc, 那么返回 GLFW_RELEASE, 反之↓
+    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+        glfwSetWindowShouldClose(window, true);
 }
 
-}  // namespace
-
 int main() {
-    glfwSetErrorCallback(glfw_error_callback);
+    glfwInit();
+    // glfwWindowHint: 配置GLFW，第一个param为所选选项，下一个是对应值
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);  // 主版本
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);  // 次版本， 合起来就是 4.6
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // 使用core profile
 
-    if (glfwInit() != GLFW_TRUE) {
-        std::cerr << "Failed to initialize GLFW\n";
-        return 1;
-    }
+    // 操作系统的窗口尺寸, exe程序的窗口大小
+    GLFWwindow* window = glfwCreateWindow(800, 600, "LearnOpenGL", NULL, NULL);
+    // width, height, title, ..., ...
 
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-
-    GLFWwindow* window = glfwCreateWindow(1280, 720, "Mini OpenGL Renderer", nullptr, nullptr);
-    if (window == nullptr) {
-        std::cerr << "Failed to create an OpenGL 4.6 Core context. "
-                     "This project does not fall back to an older OpenGL version.\n";
+    if (window == NULL) {
+        std::cout << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
-        return 1;
+        return -1;
     }
 
     glfwMakeContextCurrent(window);
+
+    if (!gladLoadGL(glfwGetProcAddress)) {  // glad 2 api形式
+        std::cout << "Fail to initialize GLAD" << std::endl;
+        return -1;
+    }
+
+    // 视口大小, window 内的位置: 此处即从window左下角开始, 占满window
+    glViewport(0, 0, 800, 600);
+    // first two: 左下; width, height
+
+    // 定义函数之后, 必须完成注册; 此处注册窗口尺寸变化回调
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
-    glfwSwapInterval(1);
 
-    const int glad_version = gladLoadGL(glfwGetProcAddress);
-    if (glad_version == 0) {
-        std::cerr << "Failed to initialize GLAD\n";
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return 1;
+    // 渲染循环, 保持窗口开启, 始终在绘制图像
+    while (!glfwWindowShouldClose(window)) {
+        // 输入: 检查esc
+        processInput(window);
+
+        // Rendering: 清空颜色缓存
+        glClearColor(0.2f, 0.3f, 0.3f, 1.0f);   // 清空后填充的颜色, 状态设置
+        glClear(GL_COLOR_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
+
+
+        glfwSwapBuffers(window);    // double buffer[双缓冲绘图], 使得整个图像可以瞬间被显示.
+                                    // 前缓冲在屏幕展示, 后缓冲计算下一个屏幕图像, 交换后完成更新
+        glfwPollEvents();       // 检查事件并更新
     }
 
-    GLint major = 0;
-    GLint minor = 0;
-    glGetIntegerv(GL_MAJOR_VERSION, &major);
-    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    glfwTerminate();    // 停止渲染并释放所有资源.
 
-    std::cout << "OpenGL Version : " << gl_string(GL_VERSION) << '\n';
-    std::cout << "GPU Vendor     : " << gl_string(GL_VENDOR) << '\n';
-    std::cout << "GPU Renderer   : " << gl_string(GL_RENDERER) << '\n';
-    std::cout << "GLSL Version   : " << gl_string(GL_SHADING_LANGUAGE_VERSION) << '\n';
-    std::cout << "GLAD loaded    : " << GLAD_VERSION_MAJOR(glad_version) << '.'
-              << GLAD_VERSION_MINOR(glad_version) << '\n';
-    std::cout << "GLM Version    : " << GLM_VERSION_MAJOR << '.' << GLM_VERSION_MINOR << '.'
-              << GLM_VERSION_PATCH << '\n';
-    std::cout.flush();
-
-    if (major < 4 || (major == 4 && minor < 6)) {
-        std::cerr << "OpenGL 4.6 is required, but the created context is " << major << '.' << minor
-                  << '\n';
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return 1;
-    }
-
-    int framebuffer_width = 0;
-    int framebuffer_height = 0;
-    glfwGetFramebufferSize(window, &framebuffer_width, &framebuffer_height);
-    glViewport(0, 0, framebuffer_width, framebuffer_height);
-    glClearColor(0.12f, 0.18f, 0.24f, 1.0f);
-
-    while (glfwWindowShouldClose(window) == GLFW_FALSE) {
-        if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
-            glfwSetWindowShouldClose(window, GLFW_TRUE);
-        }
-
-        glClear(GL_COLOR_BUFFER_BIT);
-        glfwSwapBuffers(window);
-        glfwPollEvents();
-    }
-
-    glfwDestroyWindow(window);
-    glfwTerminate();
     return 0;
+
+
 }
