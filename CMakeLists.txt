@@ -51,6 +51,7 @@ find_package(OpenGL REQUIRED)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
+    src/Shader.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -58,6 +59,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     glad_gl_core_46
     glm::glm
     OpenGL::GL
+)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
 )
 
 if(MSVC)
