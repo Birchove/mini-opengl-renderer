@@ -1,0 +1,38 @@
+# Build outputs
+/build/
+/out/
+/cmake-build-*/
+CMakeUserPresets.json
+
+# Visual Studio / MSVC
+/.vs/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.dll
+
+# IDE
+/.idea/
+/.vscode/
+*.swp
+*~
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local leftover vendor copies; dependencies are fetched by CMake
+/third_party/
+
+# Optional local Python environment used to generate GLAD
+/.venv/
