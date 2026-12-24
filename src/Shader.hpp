@@ -40,6 +40,9 @@ class Shader {
     void setInt(std::string_view name, int value) const;
 
     void setFloat(std::string_view name, float value) const;
+
+    // 增加重载: 直接通过location指定对应值
+    void setFloat(GLint location, float value) const;
  
 
   private:

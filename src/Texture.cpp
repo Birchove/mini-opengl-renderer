@@ -12,6 +12,8 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <algorithm>
+#include <bit>
 
 Texture::Texture(const std::filesystem::path& path, bool flipVertically) {
     
@@ -31,52 +33,78 @@ Texture::Texture(const std::filesystem::path& path, bool flipVertically) {
     }
 
     // 自动兼容不同通道数图片
-    GLenum format = GL_RGB;
-    if (channels == 1) {
+    GLenum format = GL_RGB;         // CPU 格式
+    GLenum internalFormat = GL_RGB8;    // GPU 格式
+    switch (channels)
+    {
+    case 1:
         format = GL_RED;
-    } else if (channels == 3) {
+        internalFormat = GL_R8;
+        break;
+    case 2:
+        format = GL_RG;
+        internalFormat = GL_RG8;
+        break;
+    case 3:
         format = GL_RGB;
-    } else if (channels == 4) {
+        internalFormat = GL_RGB8;
+        break;
+    case 4:
         format = GL_RGBA;
-    } else {
-        // 不合理的通道数, 释放读取图片的内存
+        internalFormat = GL_RGBA8;
+        break;
+    default:
+        // 不存在的通道数情况, 释放资源后报错
         stbi_image_free(data);
-        throw std::runtime_error("ERROR::TEXTURE::UNSUPPORTED_CHANNELS (" +
-                                 std::to_string(channels) + "): " + pathStr);
+        throw std::runtime_error(
+            "ERROR::TEXTURE::UNSUPPORTED_CHANNELS (" +
+            std::to_string(channels) + "): " + pathStr
+        );
     }
 
-    // 在 GPU 端申请纹理对象句柄
-    glGenTextures(1, &textureId_);
+    // DSA 创建纹理
+    glCreateTextures(GL_TEXTURE_2D, 1, &textureId_);
 
-    // 将指定纹理绑定到当前纹理单元的目标上，后续纹理状态操作均作用于它
-    glBindTexture(GL_TEXTURE_2D, textureId_);
+    // 根据最大边长计算mipmap层数, 即 bit 位数
+    const GLsizei miplevels = static_cast<GLsizei>(
+        std::bit_width(
+            static_cast<unsigned>(std::max(width, height))
+        )
+    );
 
-    // 配置纹理坐标超出 [0,1] 时的环绕行为与缩放采样过滤方式
-    // target - 纹理目标; pname - 参数名(环绕方式/过滤方式); param - 参数枚举值
-    // S对应X. T对应Y
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    // 缩小的时候, 采用mipmap线性插值
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    // 放大时, 采用线性插值
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTextureStorage2D(
+        textureId_, miplevels, internalFormat, width, height
+    );
 
-    // 防止图片宽度不是 4 的倍数时上传 RGB 纹理出现斜切错位
-    // pname - 像素存储模式参数名; param - 对齐字节数(1 表示按字节紧密排列)
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTextureParameteri(textureId_, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTextureParameteri(textureId_, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
-    // 输入: target - GL_TEXTURE_2D; level - Mipmap 层级(0 为原图); internalformat - GPU 存储格式;
-    //       width/height - 宽高; border - 历史遗留恒为 0; format - 源像素格式; type - 像素数据类型; pixels - 像素指针
-    // 作用: 将 CPU 端图像数据上传到当前绑定的 GPU 纹理对象
-    glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(format), width,
-                 height, 0, format, GL_UNSIGNED_BYTE, data);
+    glTextureParameteri(textureId_, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTextureParameteri(textureId_, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    GLint previousAlignment = 4;    // 存储最初的像素解包状态
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousAlignment);     // 查询到当前的像素解包状态
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);  // 防止像素不是4的倍数, 导致错位
+
+    glTextureSubImage2D(
+        textureId_,     // id
+        0,              // mipmap级别, 0为默认
+        0, 0,           // Xoffset (对于texel)
+        width, height,  // Yoffset
+        format,         // 此Texel CPU 格式
+        GL_UNSIGNED_BYTE, // texel 数据类型
+        data            // texel 数据指针
+    );
+
+    // 回复OpenGL全局初始状态
+    glPixelStorei(GL_UNPACK_ALIGNMENT, previousAlignment);
 
     // 为当前texture生成mipmap
-    glGenerateMipmap(GL_TEXTURE_2D);
+    glGenerateTextureMipmap(textureId_);
 
-    // 释放两个绑定状态
+    // 释放绑定状态
     stbi_image_free(data);
-    glBindTexture(GL_TEXTURE_2D, 0);
 
 }
 
@@ -107,7 +135,6 @@ void Texture::bind(GLuint unit) const {
     // 封装textureId_, 不对外展示
     // 作用: 激活指定的纹理单元槽位，使随后的 glBindTexture 绑定到该槽位
     // 一次绘制可以同时用多张纹理，所以多了一个 unit 参数来区分插槽
-    glActiveTexture(GL_TEXTURE0 + unit);
-    glBindTexture(GL_TEXTURE_2D, textureId_);
+    glBindTextureUnit(unit, textureId_);
 }
 

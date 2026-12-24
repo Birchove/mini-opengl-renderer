@@ -22,13 +22,19 @@ void processInput(GLFWwindow* window) {
 
 int main() {
     glfwInit();
+    // 检查 glfwInit 返回值. 防止初始时加载失败崩溃
+    if (!glfwInit()) {
+        std::cerr << "Failed to initialize GLFW" << std::endl;
+        return -1;
+    }
+
     // glfwWindowHint: 配置GLFW，第一个param为所选选项，下一个是对应值
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);  // 主版本
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);  // 次版本， 合起来就是 4.6
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // 使用core profile
 
     // 操作系统的窗口尺寸, exe程序的窗口大小
-    GLFWwindow* window = glfwCreateWindow(800, 600, "LearnOpenGL", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(800, 600, "MiniRenderer", nullptr, nullptr);
     // width, height, title, ..., ...
 
     if (window == NULL) {
@@ -46,7 +52,10 @@ int main() {
     }
 
     // 视口大小, window 内的位置: 此处即从window左下角开始, 占满window
-    glViewport(0, 0, 800, 600);
+    // 查询到真实的 Framebuffer 尺寸
+    int width, height;
+    glfwGetFramebufferSize(window, &width, &height);
+    glViewport(0, 0, width, height);
     // first two: 左下; width, height
 
     // 定义函数之后, 必须完成注册; 此处注册窗口尺寸变化回调
@@ -86,45 +95,52 @@ int main() {
         // - VBO（Vertex Buffer Object）：存储顶点数据。
         // - VAO（Vertex Array Object）：记录如何解析这些顶点数据，以及使用哪些 VBO。
 
-        unsigned int VAO, VBO, EBO;
+        GLuint VAO, VBO, EBO;
 
-        // 创建三个对象
-        glGenVertexArrays(1, &VAO);
-        glGenBuffers(1, &VBO);
-        glGenBuffers(1, &EBO);
+        // 1. 使用现代DSA(Direct State Access)创建对象并给予默认状态.
+        glCreateVertexArrays(1, &VAO);
+        glCreateBuffers(1, &VBO);
+        glCreateBuffers(1, &EBO);
 
-        // 1. 绑定 VAO
-        glBindVertexArray(VAO);
+        // 2. 配置VBO/EBO, 使用不可变存储
+        //                  名称, 大小,             顶点数组指针, ...
+        glNamedBufferStorage(VBO, sizeof(vertices), vertices, 0);
+        glNamedBufferStorage(EBO, sizeof(indices), indices, 0);
 
-        // 2. 绑定并配置 VBO
-        glBindBuffer(GL_ARRAY_BUFFER, VBO);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+        // 3. 设置VAO顶点缓冲绑定
+        constexpr GLsizei stride = 8 * sizeof(float);   // 设置超参数, 便于后续修改
+        //                       VAO名称, 缓冲区索引, 缓冲区名称, 数据起始偏移量, 步长
+        glVertexArrayVertexBuffer(VAO, 0, VBO, 0, stride);
+        glVertexArrayElementBuffer(VAO, EBO);
 
-        // 3. 绑定并配置 EBO
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
         // 4. 配置顶点属性
         // 位置属性 (location = 0)
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), nullptr);
-        glEnableVertexAttribArray(0);
+        glEnableVertexArrayAttrib(VAO, 0);
+                                // 名称, location, 顶点分量数, type, 是否normalize, 起始偏移量
+        glVertexArrayAttribFormat(VAO, 0, 3, GL_FLOAT, GL_FALSE, 0);
+                                // name, 属性索引, 顶点缓冲区索引
+        glVertexArrayAttribBinding(VAO, 0, 0);
+
 
         // 颜色属性 (location = 1)
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
-                              reinterpret_cast<void*>(3 * sizeof(float)));
-        glEnableVertexAttribArray(1);
+        glEnableVertexArrayAttrib(VAO, 1);
+        glVertexArrayAttribFormat(VAO, 1, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float));
+        glVertexArrayAttribBinding(VAO, 1, 0);
 
         // 纹理坐标属性 (location = 2)：2 个 float，偏移跳过 6 个 float
-        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
-                              reinterpret_cast<void*>(6 * sizeof(float)));
-        glEnableVertexAttribArray(2);
+        glEnableVertexArrayAttrib(VAO, 2);
+        glVertexArrayAttribFormat(VAO, 2, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float));
+        glVertexArrayAttribBinding(VAO, 2, 0);
 
-        // 5. 解除绑定
-        glBindBuffer(GL_ARRAY_BUFFER, 0);   // VBO 已经被写入VAO了, 可解绑
-        glBindVertexArray(0);               // VAO已经存起来了, 这个状态可清空
+        // 5. [原本是]解除绑定, 使用DSA方式不会修改当前context, 所以无需解绑
 
         // Rendering: 清空颜色缓存
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);   // 清空后填充的颜色, 状态设置, 可以在循环外
+        // 调用对应shader
+        shader.use();                   // 着色器不改变, 所以可以循环外设置
+        catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
+        mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
 
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {
@@ -134,19 +150,11 @@ int main() {
             // render:
             glClear(GL_COLOR_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
 
-            // 调用对应shader
-            shader.use();
-            // 给shader设置纹理(规定是哪个unit)
-            shader.setInt("uTexture1", 0);  // 告诉采样器读取 0 号纹理单元
-            catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
-            shader.setInt("uTexture2", 1);  // uTexture2 -> GL_TEXTURE1
-            mioTexture.bind(1);
-
             // 需求: 颜色随时间变化
             // 获取自 glfwInit() 起经过的秒数，用于驱动动画或随时间变化的 shader 参数
             const double timeValue = glfwGetTime();
 
-            shader.setFloat("uTime", static_cast<float>(timeValue));
+            shader.setFloat(0, static_cast<float>(timeValue));
 
             glBindVertexArray(VAO);     // 因为我们实际上没有修改VAO, 所以每次赋值回来就可以
 

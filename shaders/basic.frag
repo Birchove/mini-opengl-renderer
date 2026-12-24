@@ -5,9 +5,11 @@ in vec2 TexCoord;   // UV coordinates
 
 out vec4 FragColor;
 
-uniform sampler2D uTexture1;
-uniform sampler2D uTexture2;
-uniform float uTime;
+// 直接声明对应绑定单元, 在shader中就不用单独设置了
+layout(binding = 0) uniform sampler2D uTexture1;
+layout(binding = 1) uniform sampler2D uTexture2;    // binding: 资源对象从哪里获取
+
+layout(location = 0) uniform float uTime;           // location: 属性数据出/入位置; 两者编号相互独立
 
 void main()
 {   

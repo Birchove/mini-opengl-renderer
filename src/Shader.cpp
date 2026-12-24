@@ -9,24 +9,49 @@
 
 Shader::Shader(const std::filesystem::path& vertexPath,
         const std::filesystem::path& fragmentPath) {
-    
-    // 读取 GLSL 文件
-    const std::string vertexSource = readFile(vertexPath);
-    const std::string fragmentSource = readFile(fragmentPath);
+    GLuint vertexShader = 0;
+    GLuint fragmentShader = 0;
+    // 因为两个Shader有可能分别初始化失败, 所以需要一个try, 统一处理所有可能的失败情况
 
-    const GLuint vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource, vertexPath);
-    const GLuint fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource, fragmentPath);
+    try {
+        // 读取 GLSL 文件
+        const std::string vertexSource = readFile(vertexPath);
+        const std::string fragmentSource = readFile(fragmentPath);
 
-    // 输出: 新建程序对象的 ID (GLuint)，失败返回 0
-    // 作用: 在 GPU 端创建一个空的着色器程序对象，用于链接多个着色器阶段
-    programId_ = glCreateProgram();
+        vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource, vertexPath);
+        fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource, fragmentPath);
 
-    glAttachShader(programId_, vertexShader);
-    glAttachShader(programId_, fragmentShader);
+        // 输出: 新建程序对象的 ID (GLuint)，失败返回 0
+        // 作用: 在 GPU 端创建一个空的着色器程序对象，用于链接多个着色器阶段
+        programId_ = glCreateProgram();
 
-    // 作用: 将已附加的顶点/片元着色器链接成一个可执行的 GPU 渲染管线程序
-    glLinkProgram(programId_);
-    checkLinkErrors(programId_);
+        if (programId_ == 0) {
+            throw std::runtime_error("Failed to create shader program.");
+        }
+
+        glAttachShader(programId_, vertexShader);
+        glAttachShader(programId_, fragmentShader);
+
+        // 作用: 将已附加的顶点/片元着色器链接成一个可执行的 GPU 渲染管线程序
+        glLinkProgram(programId_);
+        checkLinkErrors(programId_);
+    } catch(...) {
+        // 哪个初始化成功了, 就把哪个释放掉
+        if (vertexShader != 0) {
+            glDeleteShader(vertexShader);
+        }
+
+        if (fragmentShader != 0) {
+            glDeleteShader(fragmentShader);
+        }
+
+        if (programId_ != 0) {
+            glDeleteProgram(programId_);
+            programId_ = 0;
+        }
+
+        throw;
+    }
 
     // Link 完成后, 不再需要中间编译对象
     glDeleteShader(vertexShader);
@@ -100,6 +125,10 @@ void Shader::setFloat(std::string_view name, float value) const {
     // 输入: location - uniform 位置索引; v0 - 待写入的 GLfloat 值
     // 作用: 向当前激活的着色器程序中指定位置写入一个单精度浮点 uniform 值
     glUniform1f(glGetUniformLocation(programId_, key.c_str()), value);
+}
+
+void Shader::setFloat(GLint location, float value) const {
+    glProgramUniform1f(programId_, location, value);
 }
 
 
@@ -190,7 +219,7 @@ void Shader::checkLinkErrors(GLuint program) {
 
         glGetProgramInfoLog(program, logLength, nullptr, infoLog.data());
 
-        glDeleteProgram(program);
+        // glDeleteProgram(program); 将资源清理统一放到constructor中处理
         std::cerr << "ERROR::SHADER::PROGRAM_LINK_FAILED\n" << infoLog << std::endl;
         throw std::runtime_error("Shader program linking failed.");
     }
