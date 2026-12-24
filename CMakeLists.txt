@@ -44,7 +44,16 @@ FetchContent_Declare(
     SOURCE_SUBDIR cmake
 )
 
-FetchContent_MakeAvailable(glfw glm glad)
+# stb: single-file public domain libraries (we only use stb_image.h).
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(glfw glm glad stb)
+
 glad_add_library(glad_gl_core_46 STATIC REPRODUCIBLE API gl:core=4.6)
 
 find_package(OpenGL REQUIRED)
@@ -52,6 +61,7 @@ find_package(OpenGL REQUIRED)
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/Shader.cpp
+    src/Texture.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -61,8 +71,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     OpenGL::GL
 )
 
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${stb_SOURCE_DIR}
+)
+
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+    TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/textures"
 )
 
 if(MSVC)

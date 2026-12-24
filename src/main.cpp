@@ -1,4 +1,5 @@
 #include "Shader.hpp"
+#include "Texture.hpp"
 
 #include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
 #include <GLFW/glfw3.h>     // GLFW: 窗口和输入管理器， FrameWork
@@ -62,13 +63,18 @@ int main() {
         const std::filesystem::path shaderDir(SHADER_DIR);
         Shader shader(shaderDir / "basic.vert", shaderDir / "basic.frag");
 
-        // 建立顶点数组对象
+        // 加载 Texture
+        const std::filesystem::path textureDir(TEXTURE_DIR);
+        Texture catTexture(textureDir / "Cat03.jpg");   // channels == 3
+        Texture mioTexture(textureDir / "mio11.png");   // channels == 4
+
+        // 顶点数据：位置(3) + 颜色(3，色环等距) + 纹理坐标UV(2)
         float vertices[] = {
-            // 位置                // 颜色（色环顺时针等距 90°）
-            0.5f,  0.5f, 0.0f,   1.0f, 0.0f, 0.0f,  // 右上：红   (0°)
-            0.5f, -0.5f, 0.0f,   0.5f, 1.0f, 0.0f,  // 右下：黄绿 (90°)
-            -0.5f, -0.5f, 0.0f,   0.0f, 1.0f, 1.0f,  // 左下：青   (180°)
-            -0.5f,  0.5f, 0.0f,   0.5f, 0.0f, 1.0f   // 左上：紫   (270°)
+            // 位置                // 颜色                // UV
+             0.5f,  0.5f, 0.0f,   1.0f, 0.0f, 0.0f,     1.0f, 1.0f,  // 右上
+             0.5f, -0.5f, 0.0f,   0.5f, 1.0f, 0.0f,     1.0f, 0.0f,  // 右下
+            -0.5f, -0.5f, 0.0f,   0.0f, 1.0f, 1.0f,     0.0f, 0.0f,  // 左下
+            -0.5f,  0.5f, 0.0f,   0.5f, 0.0f, 1.0f,     0.0f, 1.0f   // 左上
         };
 
         unsigned int indices[] = {
@@ -100,13 +106,18 @@ int main() {
 
         // 4. 配置顶点属性
         // 位置属性 (location = 0)
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), nullptr);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), nullptr);
         glEnableVertexAttribArray(0);
 
         // 颜色属性 (location = 1)
-        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
                               reinterpret_cast<void*>(3 * sizeof(float)));
         glEnableVertexAttribArray(1);
+
+        // 纹理坐标属性 (location = 2)：2 个 float，偏移跳过 6 个 float
+        glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
+                              reinterpret_cast<void*>(6 * sizeof(float)));
+        glEnableVertexAttribArray(2);
 
         // 5. 解除绑定
         glBindBuffer(GL_ARRAY_BUFFER, 0);   // VBO 已经被写入VAO了, 可解绑
@@ -123,8 +134,14 @@ int main() {
             // render:
             glClear(GL_COLOR_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
 
+            // 调用对应shader
             shader.use();
-            
+            // 给shader设置纹理(规定是哪个unit)
+            shader.setInt("uTexture1", 0);  // 告诉采样器读取 0 号纹理单元
+            catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
+            shader.setInt("uTexture2", 1);  // uTexture2 -> GL_TEXTURE1
+            mioTexture.bind(1);
+
             // 需求: 颜色随时间变化
             // 获取自 glfwInit() 起经过的秒数，用于驱动动画或随时间变化的 shader 参数
             const double timeValue = glfwGetTime();
