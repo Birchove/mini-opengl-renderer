@@ -18,15 +18,98 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     glViewport(0, 0, width, height);
 }
 
-void processInput(GLFWwindow* window) {
-    // 如果没有按下 esc, 那么返回 GLFW_RELEASE, 反之↓
+// 处理键盘事件流
+void processInput(
+    GLFWwindow* window,
+    Camera& camera,
+    float deltaTime
+) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
+
+    glm::vec2 movement(0.0f);
+
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+        movement.y += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+        movement.y -= 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+        movement.x += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+        movement.x -= 1.0f;
+
+    camera.move(movement, deltaTime);
 }
 
+
+// 鼠标输入状态
+struct CameraInputState {
+    Camera* camera = nullptr;
+
+    bool firstMouse = true; // 首次鼠标事件不能移动, 防止闪屏
+    double lastX = 0.0;
+    double lastY = 0.0;
+};
+
+
+// 鼠标光标移动事件处理
+void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
+    // glfwGetWindowUserPointer(window)
+    // 输入: GLFW 窗口指针
+    // 输出: 与窗口关联的 void* 用户指针
+    // 作用: 获取之前保存的 CameraInputState
+    auto* state = static_cast<CameraInputState*>(
+        glfwGetWindowUserPointer(window)
+    );
+
+    if (state == nullptr || state->camera == nullptr)
+        return;
+
+    // 第一次只记录位置，避免突然跳转
+    if (state->firstMouse) {
+        state->lastX = xpos;
+        state->lastY = ypos;
+        state->firstMouse = false;
+        return;
+    }
+
+    const float xOffset =
+        static_cast<float>(xpos - state->lastX);
+
+    // GLFW 的窗口坐标 Y 轴向下，因此反转符号
+    const float yOffset =
+        static_cast<float>(state->lastY - ypos);
+
+    state->lastX = xpos;
+    state->lastY = ypos;
+
+    state->camera->processMouseMovement(xOffset, yOffset);
+}
+
+// 鼠标滚轮事件处理
+void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
+    (void)xOffset;
+
+    auto* state = static_cast<CameraInputState*>(
+        glfwGetWindowUserPointer(window)
+    );
+
+    if (state == nullptr || state->camera == nullptr)
+        return;
+
+    state->camera->processMouseScroll(
+        static_cast<float>(yOffset)
+    );
+}
+
+
+
+
 int main() {
-    glfwInit();
-    // 检查 glfwInit 返回值. 防止初始时加载失败崩溃
+    // 初始化的同时, 检查 glfwInit 返回值. 防止初始时加载失败崩溃
     if (!glfwInit()) {
         std::cerr << "Failed to initialize GLFW" << std::endl;
         return -1;
@@ -164,7 +247,24 @@ int main() {
             glm::vec3(0.0f, 1.0f, 0.0f), // worldup
             45.0f                        // FOV
         );
-        shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
+        CameraInputState cameraInput{&camera};
+        
+        // 作用: 将 CameraInputState 关联到窗口，供回调使用
+        glfwSetWindowUserPointer(window, &cameraInput);
+
+        // 输入: GLFW 窗口指针、鼠标位置回调函数
+        // 输出: 原先注册的回调函数
+        // 作用: 注册鼠标移动事件
+        glfwSetCursorPosCallback(window, mouseCallback);
+
+        // 作用: 注册鼠标滚轮事件
+        glfwSetScrollCallback(window, scrollCallback);
+
+        // glfwSetInputMode(window, mode, value)
+        // 输入: 窗口、输入模式、模式对应的值
+        // 输出: 无
+        // 作用: 隐藏并捕获鼠标光标
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
         // Projection
         constexpr GLint PROJECTION_LOCATION = 3;
@@ -172,15 +272,30 @@ int main() {
         // 后续控制部分需要放到循环体内, 因为每帧都更新
         int framebufferWidth = 0;
         int framebufferHeight = 0;
-        // [新增] 记录上一次使用的 Framebuffer 尺寸
+        // 记录上一次使用的 Framebuffer 尺寸
         int lastWidth = -1;
         int lastHeight = -1;
 
+        // 上一帧的时间, 配合计算实际移动距离
+        double lastFrame = glfwGetTime();
+
+        //  FOV 缓存
+        float lastFovDegrees = -1.0f;
+
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {
-            // 输入: 检查esc
-            processInput(window);
+            const double currentFrame = glfwGetTime();
+            const float deltaTime =
+                static_cast<float>(currentFrame - lastFrame);
+            
+            lastFrame = currentFrame;
 
+            // 输入: 检查键盘, 鼠标事件
+            processInput(window, camera, deltaTime);
+
+            // 每帧更新 View Matrix
+            shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
+            
             // render:
             glClear(GL_COLOR_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
 
@@ -192,10 +307,13 @@ int main() {
 
             glBindVertexArray(VAO);     // 因为我们实际上没有修改VAO, 所以每次赋值回来就可以
 
-            // 检查窗口变化, 应用projection变换
+            // 检查窗口变化(frame大小, fov大小), 应用projection变换
+            const float currentFov = camera.fovDegrees();
             glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
             if (framebufferHeight > 0 && framebufferWidth > 0
-                && (framebufferWidth != lastWidth || framebufferHeight != lastHeight)) {
+                && (framebufferWidth != lastWidth || 
+                    framebufferHeight != lastHeight || 
+                    currentFov != lastFovDegrees)) {
                     const float aspect = static_cast<float> (framebufferWidth) / framebufferHeight;
 
                     const glm::mat4 projection = camera.projectionMatrix(aspect);
@@ -204,6 +322,7 @@ int main() {
 
                     lastWidth = framebufferWidth;
                     lastHeight = framebufferHeight;
+                    lastFovDegrees = currentFov;
                 }
 
 
