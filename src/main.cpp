@@ -1,6 +1,7 @@
 #include "Shader.hpp"
 #include "Texture.hpp"
 #include "Transform.hpp"
+#include "Camera.hpp"
 
 #include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
 #include <GLFW/glfw3.h>     // GLFW: 窗口和输入管理器， FrameWork
@@ -145,6 +146,7 @@ int main() {
         catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
         mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
 
+        // Model
         constexpr GLint MODEL_LOCATION = 1;
         Transform transform;
         transform.setPosition({0.3f, 0.0f, 0.0f});
@@ -153,6 +155,26 @@ int main() {
 
         const glm::mat4 model = transform.modelMatrix();
         shader.setMat4(MODEL_LOCATION, model);
+
+        // View
+        constexpr GLint VIEW_LOCATION = 2;
+        Camera camera(
+            glm::vec3(0.0f, 4.0f, 3.0f), // position
+            glm::vec3(0.0f, 0.0f, 0.0f), // target
+            glm::vec3(0.0f, 1.0f, 0.0f), // worldup
+            45.0f                        // FOV
+        );
+        shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
+
+        // Projection
+        constexpr GLint PROJECTION_LOCATION = 3;
+        // 只有窗口尺寸变化时, 才需要更新projection
+        // 后续控制部分需要放到循环体内, 因为每帧都更新
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        // [新增] 记录上一次使用的 Framebuffer 尺寸
+        int lastWidth = -1;
+        int lastHeight = -1;
 
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {
@@ -169,6 +191,21 @@ int main() {
             shader.setFloat(0, static_cast<float>(timeValue));
 
             glBindVertexArray(VAO);     // 因为我们实际上没有修改VAO, 所以每次赋值回来就可以
+
+            // 检查窗口变化, 应用projection变换
+            glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+            if (framebufferHeight > 0 && framebufferWidth > 0
+                && (framebufferWidth != lastWidth || framebufferHeight != lastHeight)) {
+                    const float aspect = static_cast<float> (framebufferWidth) / framebufferHeight;
+
+                    const glm::mat4 projection = camera.projectionMatrix(aspect);
+
+                    shader.setMat4(PROJECTION_LOCATION, projection);
+
+                    lastWidth = framebufferWidth;
+                    lastHeight = framebufferHeight;
+                }
+
 
             // 绘制实心矩形:
             // glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);   // shape, #indices, type of index, 偏移量
