@@ -1,8 +1,11 @@
 #include "Shader.hpp"
 #include "Texture.hpp"
+#include "Transform.hpp"
 
 #include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
 #include <GLFW/glfw3.h>     // GLFW: 窗口和输入管理器， FrameWork
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include <exception>
 #include <filesystem>
@@ -34,7 +37,7 @@ int main() {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // 使用core profile
 
     // 操作系统的窗口尺寸, exe程序的窗口大小
-    GLFWwindow* window = glfwCreateWindow(800, 600, "MiniRenderer", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(1600, 1200, "MiniRenderer", nullptr, nullptr);
     // width, height, title, ..., ...
 
     if (window == NULL) {
@@ -51,7 +54,7 @@ int main() {
         return -1;
     }
 
-    // 视口大小, window 内的位置: 此处即从window左下角开始, 占满window
+    // 视口大小, window 内的位置: 从window左下角开始 
     // 查询到真实的 Framebuffer 尺寸
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
@@ -141,6 +144,15 @@ int main() {
         shader.use();                   // 着色器不改变, 所以可以循环外设置
         catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
         mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
+
+        constexpr GLint MODEL_LOCATION = 1;
+        Transform transform;
+        transform.setPosition({0.3f, 0.0f, 0.0f});
+        transform.setRotationEulerXYZ({0.0f, 0.0f, 0.523599f});
+        transform.setScale({0.8f, 0.8f, 1.0f});
+
+        const glm::mat4 model = transform.modelMatrix();
+        shader.setMat4(MODEL_LOCATION, model);
 
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {

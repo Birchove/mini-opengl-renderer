@@ -1,5 +1,7 @@
 #include "Shader.hpp"
 
+#include <glm/gtc/type_ptr.hpp>
+
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -129,6 +131,16 @@ void Shader::setFloat(std::string_view name, float value) const {
 
 void Shader::setFloat(GLint location, float value) const {
     glProgramUniform1f(programId_, location, value);
+}
+
+void Shader::setMat4(GLint location, const glm::mat4& value) const {
+    glProgramUniformMatrix4fv(
+        programId_, //   program - Shader Program ID
+        location,   //   location - uniform 位置
+        1,          //   count - 要上传的矩阵数量
+        GL_FALSE,   //   transpose - 是否转置矩阵
+        glm::value_ptr(value) // 获取连续存储的矩阵数据，供 OpenGL API 使用, 即得到指针
+    );
 }
 
 

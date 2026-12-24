@@ -9,6 +9,8 @@ out vec4 FragColor;
 layout(binding = 0) uniform sampler2D uTexture1;
 layout(binding = 1) uniform sampler2D uTexture2;    // binding: 资源对象从哪里获取
 
+// 注意, 只有uniform 变量, 是在所有shader文件中共享的
+// 所以, 还要注意不同文件中uniform变量location不同
 layout(location = 0) uniform float uTime;           // location: 属性数据出/入位置; 两者编号相互独立
 
 void main()

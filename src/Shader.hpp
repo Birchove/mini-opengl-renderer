@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glad/gl.h>
+#include <glm/glm.hpp>
 
 #include <filesystem>
 #include <string>
@@ -44,6 +45,8 @@ class Shader {
     // 增加重载: 直接通过location指定对应值
     void setFloat(GLint location, float value) const;
  
+    void setMat4(GLint location, const glm::mat4& value) const;
+
 
   private:
     // GL unsigned int
