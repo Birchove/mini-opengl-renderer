@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <iostream>
 #include <cstddef>
+#include <algorithm>
 
 // 调整window大小时, 视口大小应同步改变.
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
@@ -360,6 +361,7 @@ int main() {
         planeTransform.setScale({10.0f, 1.0f, 10.0f});
 
         // Model - Cube
+        constexpr GLint NORMAL_MATRIX_LOCATION = 4;
         Transform cubeTransform;
         cubeTransform.setPosition({0.0f, 0.0f, 0.0f});
 
@@ -410,8 +412,8 @@ int main() {
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {
             const double currentFrame = glfwGetTime();
-            const float deltaTime =
-                static_cast<float>(currentFrame - lastFrame);
+            const float deltaTime = // 避免拖动窗口/暂停时瞬移
+                std::min(static_cast<float>(currentFrame - lastFrame), 0.1f);
             
             lastFrame = currentFrame;
 
@@ -446,11 +448,10 @@ int main() {
             {
                 const glm::mat4 model = planeTransform.modelMatrix();
 
-                const glm::mat3 normalMatrix =
-                    glm::transpose(glm::inverse(glm::mat3(model)));
+                const glm::mat3 normalMatrix = planeTransform.normalMatrix();
 
                 shader.setMat4(MODEL_LOCATION, model);
-                shader.setMat3(4, normalMatrix);
+                shader.setMat3(NORMAL_MATRIX_LOCATION, normalMatrix);
 
                 glBindVertexArray(planeVAO);
 
@@ -474,7 +475,7 @@ int main() {
                 const glm::mat3 normalMatrix = cubeTransform.normalMatrix();
 
                 shader.setMat4(MODEL_LOCATION, model);
-                shader.setMat3(4, normalMatrix);
+                shader.setMat3(NORMAL_MATRIX_LOCATION, normalMatrix);
 
                 glBindVertexArray(cubeVAO);
 
