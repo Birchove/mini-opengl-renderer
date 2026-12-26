@@ -66,7 +66,8 @@ struct PointLight {
     glm::vec3 position{1.2f, 2.0f, 2.0f};
     glm::vec3 color{1.0f, 1.0f, 1.0f};
 
-    Attenuation attenuation;
+    Attenuation attenuation;    // 距离相关
+    float intensity = 1.0f;     // 光源本身的性质
 };
 
 
@@ -369,6 +370,10 @@ int main() {
         catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
         mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
 
+        // 循环中修改, 所以需要放到循环可见的位置
+        // 下方的大括号会屏蔽, 不能直接放到大括号内
+        constexpr GLint VIEW_POSITION_LOCATION = 11;
+
         // point Light settings
         {
             constexpr GLint LIGHT_POSITION_LOCATION = 5;
@@ -377,6 +382,7 @@ int main() {
             constexpr GLint LIGHT_CONSTANT_LOCATION = 7;
             constexpr GLint LIGHT_LINEAR_LOCATION = 8;
             constexpr GLint LIGHT_QUADRATIC_LOCATION = 9;
+            constexpr GLint LIGHT_INTENSITY_LOCATION = 10;
 
             const PointLight pointLight{};
 
@@ -403,6 +409,11 @@ int main() {
             shader.setFloat(
                 LIGHT_QUADRATIC_LOCATION,
                 pointLight.attenuation.quadratic
+            );
+
+            shader.setFloat(
+                LIGHT_INTENSITY_LOCATION,
+                pointLight.intensity
             );
         }
 
@@ -472,8 +483,9 @@ int main() {
             // 输入: 检查键盘, 鼠标事件
             processInput(window, camera, deltaTime);
 
-            // 每帧更新 View Matrix
+            // 每帧更新 Camera Uniform
             shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
+            shader.setVec3(VIEW_POSITION_LOCATION, camera.position());
             
             // render:
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);           // 清空color空间的缓存, 状态使用

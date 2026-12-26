@@ -17,17 +17,19 @@ struct Attenuation {    // 衰减
     float quadratic;
 };
 
-struct PointLight { // 点光源
+struct PointLight { // 点光源, 注意顺序要和main中location对应
     vec3 position;
     vec3 color;
     Attenuation attenuation;
+    float intensity;
 };
 
-layout(location = 5) uniform PointLight uLight;
+layout(location = 5) uniform PointLight uLight; // 占用 6 location
+layout(location = 11) uniform vec3 uViewPosition;
 
 void main()
 {
-    // Frag 中进行归一化
+    // Frag 中进行归一化, Surface Normal
     vec3 N = normalize(fs_in.worldNormal);
 
     // Fragment -> Light
@@ -35,14 +37,35 @@ void main()
     float lightDistance = length(toLight);      // 距离
     vec3 L = toLight / max(lightDistance, 1e-4);    // 方向向量
 
+    // View Direction
+    vec3 toView = uViewPosition - fs_in.worldPosition;
+    vec3 V = normalize(toView);
+
+    // Halfway Vector
+    vec3 H = normalize(L + V);
+
     // Ambient: 环境光 - 常量
-    vec3 ambient = vec3(0.1);
+    const float ambientStrength = 0.1;
+    vec3 ambient = vec3(ambientStrength);
 
     // Diffuse: 漫反射
     float diff = max(dot(N, L), 0.0);
-    vec3 diffuse = diff * uLight.color;
+    vec3 lightRadiance = uLight.color * uLight.intensity;
+    vec3 diffuse = diff * lightRadiance;
 
-    // Attenuation: 光照强度模拟 -> 计算衰减
+    // Specular (Blinn-Phong)
+    const float specularStrength  = 0.5;    // 乘数, 高光的整体亮度, 不影响形状
+    const float shininess = 32.0;   //  指数, 高光的光斑大小和锐利度
+
+    float spec = 0;
+    // 发生镜面反射前提
+    if (diff > 0.0) {
+        spec = pow(max(dot(N, H), 0.0), shininess);
+    }
+
+    vec3 specular = specularStrength * spec * lightRadiance;
+
+    // Attenuation: 模拟物理: 随距离衰减 -> 计算衰减
     Attenuation att = uLight.attenuation;
 
     float attenuation = 1.0 / (
@@ -51,7 +74,8 @@ void main()
         + att.quadratic * lightDistance * lightDistance
     );
 
-    vec3 lighting = ambient + diffuse * attenuation;
+    // Final lighting
+    vec3 lighting = ambient + (diffuse + specular) * attenuation;
 
     FragColor = vec4(lighting, 1.0);
 }

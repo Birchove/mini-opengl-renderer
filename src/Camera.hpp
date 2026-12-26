@@ -133,6 +133,11 @@ public:
         return fovDegrees_;
     }
 
+    // Bling - Phong 要读取相机坐标, 提供接口
+    [[nodiscard]] const glm::vec3& position() const noexcept {
+        return position_;
+    }
+
 private:
     void updateCameraVectors() {
         // 根据 yaw 和 pitch 重建观察方向
