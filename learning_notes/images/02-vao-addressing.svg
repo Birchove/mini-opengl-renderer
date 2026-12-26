@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="540" viewBox="0 0 1120 540">
+  <defs>
+    <marker id="arr-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+    </marker>
+    <style>
+      .t-sans { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif; }
+      .t-mono { font-family: "SF Mono", Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1120" height="540" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="32" y="40" class="t-sans" font-size="20" font-weight="700" fill="#0f172a">struct VAO 双层解耦与 VBO 字节寻址公式</text>
+  <text x="32" y="64" class="t-sans" font-size="13" fill="#475569">attribs[] 与 bindings[] 是两张独立表；elementBuffer (EBO) 是单值字段，不在任何 location 上</text>
+
+  <!-- Table A: attribs[loc] -->
+  <rect x="30" y="88" width="320" height="270" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1.5"/>
+  <rect x="30" y="88" width="320" height="32" rx="10" fill="#dbeafe"/>
+  <rect x="30" y="104" width="320" height="16" fill="#dbeafe"/>
+  <text x="46" y="109" class="t-sans" font-size="13" font-weight="700" fill="#1e3a8a">表 A：vao.attribs[loc]（格式 + 连线）</text>
+
+  <g transform="translate(46, 134)">
+    <rect width="288" height="62" rx="7" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#1e40af">attribs[0]  (aPos: vec3)</text>
+    <text x="12" y="40" class="t-mono" font-size="11.5" fill="#334155">cnt=3, FLOAT, rel=0B</text>
+    <text x="12" y="55" class="t-mono" font-size="11.5" font-weight="700" fill="#2563eb">bindingindex = 0</text>
+  </g>
+  <g transform="translate(46, 206)">
+    <rect width="288" height="62" rx="7" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#1e40af">attribs[1]  (aNormal: vec3)</text>
+    <text x="12" y="40" class="t-mono" font-size="11.5" fill="#334155">cnt=3, FLOAT, rel=12B</text>
+    <text x="12" y="55" class="t-mono" font-size="11.5" font-weight="700" fill="#2563eb">bindingindex = 0</text>
+  </g>
+  <g transform="translate(46, 278)">
+    <rect width="288" height="62" rx="7" fill="#eff6ff" stroke="#93c5fd"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#1e40af">attribs[2]  (aUV: vec2)</text>
+    <text x="12" y="40" class="t-mono" font-size="11.5" fill="#334155">cnt=2, FLOAT, rel=24B</text>
+    <text x="12" y="55" class="t-mono" font-size="11.5" font-weight="700" fill="#2563eb">bindingindex = 0</text>
+  </g>
+
+  <!-- Table B: bindings[b] -->
+  <rect x="414" y="88" width="290" height="176" rx="10" fill="#ffffff" stroke="#10b981" stroke-width="1.5"/>
+  <rect x="414" y="88" width="290" height="32" rx="10" fill="#d1fae5"/>
+  <rect x="414" y="104" width="290" height="16" fill="#d1fae5"/>
+  <text x="430" y="109" class="t-sans" font-size="13" font-weight="700" fill="#065f46">表 B：vao.bindings[b]（数据来源）</text>
+
+  <g transform="translate(430, 134)">
+    <rect width="258" height="72" rx="7" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.4"/>
+    <text x="12" y="22" class="t-mono" font-size="12.5" font-weight="700" fill="#065f46">bindings[0]</text>
+    <text x="12" y="41" class="t-mono" font-size="11.5" fill="#334155">vbo = 1, offset = 64B</text>
+    <text x="12" y="58" class="t-mono" font-size="11.5" fill="#334155">stride = 32B, divisor = 0</text>
+  </g>
+  <g transform="translate(430, 214)">
+    <rect width="258" height="36" rx="7" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+    <text x="12" y="22" class="t-mono" font-size="11.5" fill="#64748b">bindings[1..15]  (可挂其他 VBO / 实例矩阵)</text>
+  </g>
+
+  <!-- Separate EBO single slot -->
+  <rect x="414" y="280" width="290" height="78" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="430" y="305" class="t-mono" font-size="12.5" font-weight="700" fill="#92400e">vao.elementBuffer = ebo (ID=2)</text>
+  <text x="430" y="326" class="t-sans" font-size="11.5" fill="#78350f">单值字段，无下标！不占任何 location。</text>
+  <text x="430" y="344" class="t-sans" font-size="11.5" fill="#78350f">供索引读取器取出 vertexID (如 k = 5)。</text>
+
+  <!-- Arrows from Table A -> Table B (bindingindex = 0) -->
+  <path d="M 334 185 C 378 185, 378 170, 428 170" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <path d="M 334 257 C 382 257, 382 178, 428 178" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-blue)"/>
+  <path d="M 334 329 C 388 329, 388 186, 428 186" fill="none" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-blue)"/>
+
+  <!-- Right side: VBO Raw Bytes & EBO Bytes -->
+  <rect x="760" y="88" width="330" height="270" rx="10" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+  <rect x="760" y="88" width="330" height="32" rx="10" fill="#e2e8f0"/>
+  <rect x="760" y="104" width="330" height="16" fill="#e2e8f0"/>
+  <text x="776" y="109" class="t-sans" font-size="13" font-weight="700" fill="#0f172a">GPU 显存：Buffer 原始字节</text>
+
+  <!-- VBO#1 byte bar -->
+  <text x="776" y="144" class="t-mono" font-size="12" font-weight="700" fill="#065f46">buffers[1].bytes (VBO)</text>
+  <g transform="translate(776, 154)">
+    <rect x="0" y="0" width="60" height="44" rx="4" fill="#e2e8f0" stroke="#94a3b8"/>
+    <text x="30" y="19" text-anchor="middle" class="t-sans" font-size="10.5" fill="#475569">前导</text>
+    <text x="30" y="34" text-anchor="middle" class="t-mono" font-size="10.5" fill="#334155">0..64B</text>
+
+    <rect x="60" y="0" width="76" height="44" rx="4" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="3 2"/>
+    <text x="98" y="19" text-anchor="middle" class="t-sans" font-size="10.5" fill="#64748b">顶点 0..k-1</text>
+    <text x="98" y="34" text-anchor="middle" class="t-mono" font-size="10.5" fill="#64748b">k × 32B</text>
+
+    <rect x="136" y="0" width="62" height="44" fill="#bfdbfe" stroke="#2563eb" stroke-width="1.3"/>
+    <text x="167" y="19" text-anchor="middle" class="t-mono" font-size="10.5" font-weight="700" fill="#1e3a8a">pos</text>
+    <text x="167" y="34" text-anchor="middle" class="t-mono" font-size="10" fill="#1e40af">12B</text>
+
+    <rect x="198" y="0" width="60" height="44" fill="#bbf7d0" stroke="#059669" stroke-width="1.3"/>
+    <text x="228" y="19" text-anchor="middle" class="t-mono" font-size="10.5" font-weight="700" fill="#065f46">norm</text>
+    <text x="228" y="34" text-anchor="middle" class="t-mono" font-size="10" fill="#047857">12B</text>
+
+    <rect x="258" y="0" width="40" height="44" rx="4" fill="#fde68a" stroke="#d97706" stroke-width="1.3"/>
+    <text x="278" y="19" text-anchor="middle" class="t-mono" font-size="10.5" font-weight="700" fill="#92400e">uv</text>
+    <text x="278" y="34" text-anchor="middle" class="t-mono" font-size="10" fill="#92400e">8B</text>
+  </g>
+  <!-- Bracket under byte bar -->
+  <text x="806" y="216" text-anchor="middle" class="t-mono" font-size="10.5" fill="#475569">offset</text>
+  <text x="874" y="216" text-anchor="middle" class="t-mono" font-size="10.5" fill="#475569">k*stride</text>
+  <text x="992" y="216" text-anchor="middle" class="t-mono" font-size="10.5" fill="#1e40af">单顶点 32B (rel = 0 / 12 / 24)</text>
+  <line x1="912" y1="224" x2="1074" y2="224" stroke="#2563eb" stroke-width="1.5"/>
+
+  <!-- EBO#2 byte bar -->
+  <text x="776" y="280" class="t-mono" font-size="12" font-weight="700" fill="#92400e">buffers[2].bytes (EBO)</text>
+  <g transform="translate(776, 290)">
+    <rect x="0" y="0" width="54" height="36" rx="4" fill="#fef3c7" stroke="#f59e0b"/>
+    <text x="27" y="23" text-anchor="middle" class="t-mono" font-size="12" fill="#92400e">0</text>
+    <rect x="58" y="0" width="54" height="36" rx="4" fill="#fef3c7" stroke="#f59e0b"/>
+    <text x="85" y="23" text-anchor="middle" class="t-mono" font-size="12" fill="#92400e">1</text>
+    <rect x="116" y="0" width="54" height="36" rx="4" fill="#fde68a" stroke="#d97706" stroke-width="1.8"/>
+    <text x="143" y="23" text-anchor="middle" class="t-mono" font-size="12" font-weight="700" fill="#78350f">5 (k)</text>
+    <rect x="174" y="0" width="54" height="36" rx="4" fill="#fef3c7" stroke="#f59e0b"/>
+    <text x="201" y="23" text-anchor="middle" class="t-mono" font-size="12" fill="#92400e">2</text>
+    <rect x="232" y="0" width="66" height="36" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-dasharray="3 2"/>
+    <text x="265" y="23" text-anchor="middle" class="t-mono" font-size="11" fill="#64748b">...</text>
+  </g>
+
+  <!-- Arrows bindings[0] -> VBO, elementBuffer -> EBO -->
+  <line x1="688" y1="170" x2="772" y2="170" stroke="#059669" stroke-width="2.2" marker-end="url(#arr-green)"/>
+  <line x1="704" y1="312" x2="772" y2="308" stroke="#d97706" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+
+  <!-- Bottom Formula Card -->
+  <rect x="30" y="382" width="1060" height="132" rx="10" fill="#0f172a"/>
+  <text x="54" y="414" class="t-sans" font-size="14" font-weight="700" fill="#e2e8f0">最终字节寻址公式（把两个常见误解一次纠正）</text>
+  <rect x="54" y="428" width="1012" height="38" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="72" y="452" class="t-mono" font-size="14.5" font-weight="600" fill="#7dd3fc">base = bind.offset  +  k * bind.stride  +  attrib.rel</text>
+  <text x="560" y="452" class="t-mono" font-size="14.5" font-weight="600" fill="#86efac">slice = VBO[ base  :  base + cnt * sizeof(type) ]</text>
+
+  <text x="56" y="492" class="t-sans" font-size="12.5" fill="#cbd5e1">① 单位区分：offset / stride / rel 都是</text>
+  <text x="292" y="492" class="t-sans" font-size="12.5" font-weight="700" fill="#fbbf24">字节(bytes)</text>
+  <text x="364" y="492" class="t-sans" font-size="12.5" fill="#cbd5e1">，cnt 是</text>
+  <text x="419" y="492" class="t-sans" font-size="12.5" font-weight="700" fill="#86efac">分量个数</text>
+  <text x="480" y="492" class="t-sans" font-size="12.5" fill="#cbd5e1">（vec3 float 占 3×4=12B）。</text>
+  <text x="665" y="492" class="t-sans" font-size="12.5" fill="#cbd5e1">② rel 保底上限仅 2047B，大偏移请放 bind.offset。</text>
+</svg>

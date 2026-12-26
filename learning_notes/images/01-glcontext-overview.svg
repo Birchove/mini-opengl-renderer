@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580">
+  <defs>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <style>
+      .t-sans { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif; }
+      .t-mono { font-family: "SF Mono", Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1120" height="580" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="32" y="42" class="t-sans" font-size="20" font-weight="700" fill="#0f172a">struct GLContext：驱动状态机的完整内存视图</text>
+  <text x="32" y="66" class="t-sans" font-size="13" fill="#475569">三大板块彼此独立：对象 ID 在各自仓库分配；绘制前只认 3 个总控指针；binding / unit 是不同全局数组的下标</text>
+
+  <!-- Outer GLContext frame -->
+  <rect x="24" y="84" width="1072" height="472" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="24" y="84" width="1072" height="34" rx="12" fill="#0f172a"/>
+  <rect x="24" y="102" width="1072" height="16" fill="#0f172a"/>
+  <text x="40" y="106" class="t-mono" font-size="13" font-weight="600" fill="#f8fafc">struct GLContext ctx</text>
+  <text x="900" y="106" class="t-sans" font-size="12" fill="#94a3b8">CPU 驱动维护（元数据与指针）</text>
+
+  <!-- Column 1: Object Dictionaries -->
+  <rect x="42" y="136" width="336" height="400" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="42" y="136" width="336" height="32" rx="10" fill="#dbeafe"/>
+  <rect x="42" y="152" width="336" height="16" fill="#dbeafe"/>
+  <text x="58" y="157" class="t-sans" font-size="13" font-weight="700" fill="#1e3a8a">① 对象仓库字典（各自独立的 ID 池）</text>
+
+  <!-- Dict rows -->
+  <g transform="translate(56, 182)">
+    <rect width="308" height="46" rx="7" fill="#ffffff" stroke="#93c5fd" stroke-width="1.2"/>
+    <text x="12" y="20" class="t-mono" font-size="12.5" font-weight="600" fill="#1e40af">buffers[id] → Buffer</text>
+    <text x="12" y="37" class="t-sans" font-size="11.5" fill="#475569">VBO / EBO / UBO / SSBO / Indirect 共用此池</text>
+  </g>
+  <g transform="translate(56, 236)">
+    <rect width="308" height="38" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="12" y="24" class="t-mono" font-size="12.5" font-weight="600" fill="#0f172a">vaos[id] → VAO</text>
+    <text x="172" y="24" class="t-sans" font-size="11.5" fill="#64748b">顶点装配表 + EBO</text>
+  </g>
+  <g transform="translate(56, 282)">
+    <rect width="308" height="38" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="12" y="24" class="t-mono" font-size="12.5" font-weight="600" fill="#0f172a">textures[id] → Texture</text>
+    <text x="198" y="24" class="t-sans" font-size="11.5" fill="#64748b">像素 + Mipmap</text>
+  </g>
+  <g transform="translate(56, 328)">
+    <rect width="308" height="38" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="12" y="24" class="t-mono" font-size="12.5" font-weight="600" fill="#0f172a">samplers[id] → Sampler</text>
+    <text x="198" y="24" class="t-sans" font-size="11.5" fill="#64748b">过滤 / 环绕参数</text>
+  </g>
+  <g transform="translate(56, 374)">
+    <rect width="308" height="38" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="12" y="24" class="t-mono" font-size="12.5" font-weight="600" fill="#0f172a">renderbuffers[id] → RBO</text>
+    <text x="210" y="24" class="t-sans" font-size="11.5" fill="#64748b">不可采样附件</text>
+  </g>
+  <g transform="translate(56, 420)">
+    <rect width="308" height="38" rx="7" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="12" y="24" class="t-mono" font-size="12.5" font-weight="600" fill="#0f172a">framebuffers[id] → FBO</text>
+    <text x="200" y="24" class="t-sans" font-size="11.5" fill="#64748b">0 号 = 默认屏幕</text>
+  </g>
+  <g transform="translate(56, 466)">
+    <rect width="308" height="46" rx="7" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+    <text x="12" y="20" class="t-mono" font-size="12.5" font-weight="600" fill="#92400e">progPool[id] → Shader/Program</text>
+    <text x="12" y="37" class="t-sans" font-size="11.5" fill="#92400e">冷知识：Shader 与 Program 共享同一 ID 池</text>
+  </g>
+
+  <!-- Column 2: Active Pointers + DSA note -->
+  <rect x="406" y="136" width="268" height="400" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="406" y="136" width="268" height="32" rx="10" fill="#e0e7ff"/>
+  <rect x="406" y="152" width="268" height="16" fill="#e0e7ff"/>
+  <text x="422" y="157" class="t-sans" font-size="13" font-weight="700" fill="#312e81">② 当前激活指针（Draw 总控）</text>
+
+  <g transform="translate(422, 184)">
+    <rect width="236" height="58" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.4"/>
+    <text x="14" y="24" class="t-mono" font-size="13" font-weight="700" fill="#3730a3">currentVAO = 1</text>
+    <text x="14" y="44" class="t-mono" font-size="11" fill="#475569">glBindVertexArray(1)</text>
+  </g>
+  <g transform="translate(422, 254)">
+    <rect width="236" height="58" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.4"/>
+    <text x="14" y="24" class="t-mono" font-size="13" font-weight="700" fill="#3730a3">currentProgram = 3</text>
+    <text x="14" y="44" class="t-mono" font-size="11" fill="#475569">glUseProgram(3)</text>
+  </g>
+  <g transform="translate(422, 324)">
+    <rect width="236" height="58" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.4"/>
+    <text x="14" y="24" class="t-mono" font-size="13" font-weight="700" fill="#3730a3">currentDrawFBO = 0</text>
+    <text x="14" y="44" class="t-mono" font-size="11" fill="#475569">glBindFramebuffer(..., 0)</text>
+  </g>
+
+  <!-- Legacy vs DSA box -->
+  <rect x="422" y="400" width="236" height="114" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="1.2"/>
+  <text x="436" y="423" class="t-sans" font-size="12" font-weight="700" fill="#334155">关于编辑跳板（3.3 vs 4.5 DSA）</text>
+  <text x="436" y="444" class="t-sans" font-size="11.5" fill="#475569">• 3.3 须先绑到 GL_ARRAY_BUFFER 等</text>
+  <text x="436" y="462" class="t-sans" font-size="11.5" fill="#475569">  临时指针，才能编辑对象。</text>
+  <text x="436" y="484" class="t-sans" font-size="11.5" fill="#1e40af" font-weight="600">• 4.5 DSA 直接传入对象 ID 修改</text>
+  <text x="436" y="502" class="t-mono" font-size="11" fill="#1e40af">  ctx.buffers[id] / ctx.vaos[id]</text>
+
+  <!-- Column 3: Global Indexed Binding Tables -->
+  <rect x="702" y="136" width="376" height="400" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <rect x="702" y="136" width="376" height="32" rx="10" fill="#dcfce7"/>
+  <rect x="702" y="152" width="376" height="16" fill="#dcfce7"/>
+  <text x="718" y="157" class="t-sans" font-size="13" font-weight="700" fill="#14532d">③ 全局索引绑定表（各自独立下标！）</text>
+
+  <g transform="translate(718, 182)">
+    <rect width="344" height="54" rx="7" fill="#ffffff" stroke="#86efac" stroke-width="1.3"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#b45309">uboBindings[0..35+]</text>
+    <text x="190" y="21" class="t-mono" font-size="11" fill="#64748b">BufferRange</text>
+    <text x="12" y="41" class="t-sans" font-size="11.5" fill="#475569">对应 GLSL: layout(std140, binding = b) uniform</text>
+  </g>
+  <g transform="translate(718, 246)">
+    <rect width="344" height="54" rx="7" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.3"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#6d28d9">ssboBindings[0..7+]</text>
+    <text x="190" y="21" class="t-mono" font-size="11" fill="#64748b">BufferRange</text>
+    <text x="12" y="41" class="t-sans" font-size="11.5" fill="#475569">对应 GLSL: layout(std430, binding = b) buffer</text>
+  </g>
+  <g transform="translate(718, 310)">
+    <rect width="344" height="50" rx="7" fill="#ffffff" stroke="#99f6e4" stroke-width="1.3"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#0f766e">atomicBindings[0..N]</text>
+    <text x="196" y="21" class="t-mono" font-size="11" fill="#64748b">BufferRange</text>
+    <text x="12" y="39" class="t-sans" font-size="11.5" fill="#475569">对应 GLSL: atomic_uint（按 binding + offset）</text>
+  </g>
+  <g transform="translate(718, 370)">
+    <rect width="344" height="56" rx="7" fill="#ffffff" stroke="#67e8f9" stroke-width="1.3"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#0e7490">textureUnits[0..79+]</text>
+    <text x="196" y="21" class="t-mono" font-size="11" fill="#64748b">{ texture, sampler }</text>
+    <text x="12" y="41" class="t-sans" font-size="11.5" fill="#475569">对应 GLSL: sampler2D（其 uniform 值 = 单元号）</text>
+  </g>
+  <g transform="translate(718, 436)">
+    <rect width="344" height="54" rx="7" fill="#ffffff" stroke="#fda4af" stroke-width="1.3"/>
+    <text x="12" y="21" class="t-mono" font-size="12.5" font-weight="700" fill="#be123c">imageUnits[0..7+]</text>
+    <text x="190" y="21" class="t-mono" font-size="11" fill="#64748b">ImageUnit</text>
+    <text x="12" y="41" class="t-sans" font-size="11.5" fill="#475569">对应 GLSL: image2D（与 textureUnits 独立！）</text>
+  </g>
+
+  <text x="720" y="514" class="t-sans" font-size="12" font-weight="600" fill="#15803d">✓ 以上 5 张表的下标完全隔离，可同时使用 [0]</text>
+
+  <!-- Connecting hints -->
+  <line x1="422" y1="213" x2="366" y2="255" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-blue)"/>
+  <line x1="422" y1="283" x2="366" y2="486" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-blue)"/>
+  <line x1="422" y1="353" x2="366" y2="438" stroke="#2563eb" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-blue)"/>
+  <text x="380" y="220" class="t-sans" font-size="10.5" fill="#2563eb">索引</text>
+</svg>

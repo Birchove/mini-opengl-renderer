@@ -11,6 +11,7 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <cstddef>
 
 // 调整window大小时, 视口大小应同步改变.
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
@@ -43,6 +44,14 @@ void processInput(
 
     camera.move(movement, deltaTime);
 }
+
+
+// 顶点数据
+struct Vertex {
+    glm::vec3 position; // 顶点位置
+    glm::vec3 normal;   // 法向量(单位)
+    glm::vec2 uv;       // 映射到的纹理坐标
+};
 
 
 // 鼠标输入状态
@@ -105,6 +114,56 @@ void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
     );
 }
 
+// 全局的辅助VAO配置函数, 避免重复codes
+void configureMeshVAO(GLuint vao, GLuint vbo, GLuint ebo) {
+    constexpr GLuint VERTEX_BINDING = 0;
+
+    glVertexArrayVertexBuffer(
+        vao,
+        VERTEX_BINDING,
+        vbo,
+        0,
+        static_cast<GLsizei>(sizeof(Vertex))
+    );
+
+    // ebo 直接绑定就行
+    glVertexArrayElementBuffer(vao, ebo);
+
+    // 统一配置参数: 匿名函数封装
+    const auto configureAttribute = [vao] (GLuint location, GLuint componentCount, GLuint offset) {
+        glEnableVertexArrayAttrib(vao, location);
+
+        glVertexArrayAttribFormat(
+            vao,
+            location,
+            componentCount,
+            GL_FLOAT,
+            GL_FALSE,
+            offset
+        );
+
+        glVertexArrayAttribBinding(
+            vao,
+            location,
+            VERTEX_BINDING
+        );
+
+    };
+
+    // 分别配置顶点的位置, 法线, uv
+    configureAttribute(
+        0, 3, static_cast<GLuint>(offsetof(Vertex, position))
+    );
+
+    configureAttribute(
+        1, 3, static_cast<GLuint>(offsetof(Vertex, normal))
+    );
+
+    configureAttribute(
+        2, 2, static_cast<GLuint>(offsetof(Vertex, uv))
+    );
+}
+
 
 
 
@@ -164,80 +223,146 @@ int main() {
         Texture catTexture(textureDir / "Cat03.jpg");   // channels == 3
         Texture mioTexture(textureDir / "mio11.png");   // channels == 4
 
-        // 顶点数据：位置(3) + 颜色(3，色环等距) + 纹理坐标UV(2)
-        float vertices[] = {
-            // 位置                // 颜色                // UV
-             0.5f,  0.5f, 0.0f,   1.0f, 0.0f, 0.0f,     1.0f, 1.0f,  // 右上
-             0.5f, -0.5f, 0.0f,   0.5f, 1.0f, 0.0f,     1.0f, 0.0f,  // 右下
-            -0.5f, -0.5f, 0.0f,   0.0f, 1.0f, 1.0f,     0.0f, 0.0f,  // 左下
-            -0.5f,  0.5f, 0.0f,   0.5f, 0.0f, 1.0f,     0.0f, 1.0f   // 左上
+        // 创建水平地面
+        Vertex planeVertices[] = {
+            // Position          Normal       UV
+
+            {{-0.5f, 0.0f, -0.5f}, {0, 1, 0}, {0, 0}},
+            {{-0.5f, 0.0f,  0.5f}, {0, 1, 0}, {0, 5}},
+            {{ 0.5f, 0.0f,  0.5f}, {0, 1, 0}, {5, 5}},
+            {{ 0.5f, 0.0f, -0.5f}, {0, 1, 0}, {5, 0}}
         };
 
-        unsigned int indices[] = {
-            0, 1, 3,
-            1, 2, 3
+        GLuint planeIndices[] = {
+            0, 1, 2,
+            0, 2, 3
+        };
+
+        // Cube: 6 faces × 4 vertices = 24 vertices
+        Vertex cubeVertices[] = {
+            // Front (+Z)
+            {{-0.5f, -0.5f,  0.5f}, { 0,  0,  1}, {0, 0}},
+            {{ 0.5f, -0.5f,  0.5f}, { 0,  0,  1}, {1, 0}},
+            {{ 0.5f,  0.5f,  0.5f}, { 0,  0,  1}, {1, 1}},
+            {{-0.5f,  0.5f,  0.5f}, { 0,  0,  1}, {0, 1}},
+
+            // Back (-Z)
+            {{ 0.5f, -0.5f, -0.5f}, { 0,  0, -1}, {0, 0}},
+            {{-0.5f, -0.5f, -0.5f}, { 0,  0, -1}, {1, 0}},
+            {{-0.5f,  0.5f, -0.5f}, { 0,  0, -1}, {1, 1}},
+            {{ 0.5f,  0.5f, -0.5f}, { 0,  0, -1}, {0, 1}},
+
+            // Right (+X)
+            {{ 0.5f, -0.5f,  0.5f}, { 1,  0,  0}, {0, 0}},
+            {{ 0.5f, -0.5f, -0.5f}, { 1,  0,  0}, {1, 0}},
+            {{ 0.5f,  0.5f, -0.5f}, { 1,  0,  0}, {1, 1}},
+            {{ 0.5f,  0.5f,  0.5f}, { 1,  0,  0}, {0, 1}},
+
+            // Left (-X)
+            {{-0.5f, -0.5f, -0.5f}, {-1,  0,  0}, {0, 0}},
+            {{-0.5f, -0.5f,  0.5f}, {-1,  0,  0}, {1, 0}},
+            {{-0.5f,  0.5f,  0.5f}, {-1,  0,  0}, {1, 1}},
+            {{-0.5f,  0.5f, -0.5f}, {-1,  0,  0}, {0, 1}},
+
+            // Top (+Y)
+            {{-0.5f,  0.5f,  0.5f}, { 0,  1,  0}, {0, 0}},
+            {{ 0.5f,  0.5f,  0.5f}, { 0,  1,  0}, {1, 0}},
+            {{ 0.5f,  0.5f, -0.5f}, { 0,  1,  0}, {1, 1}},
+            {{-0.5f,  0.5f, -0.5f}, { 0,  1,  0}, {0, 1}},
+
+            // Bottom (-Y)
+            {{-0.5f, -0.5f, -0.5f}, { 0, -1,  0}, {0, 0}},
+            {{ 0.5f, -0.5f, -0.5f}, { 0, -1,  0}, {1, 0}},
+            {{ 0.5f, -0.5f,  0.5f}, { 0, -1,  0}, {1, 1}},
+            {{-0.5f, -0.5f,  0.5f}, { 0, -1,  0}, {0, 1}}
+        };
+
+        // 6 faces × 2 triangles × 3 indices = 36 indices
+        unsigned int cubeIndices[] = {
+            0,  1,  2,   0,  2,  3,  // Front
+            4,  5,  6,   4,  6,  7,  // Back
+            8,  9, 10,   8, 10, 11,  // Right
+            12, 13, 14,  12, 14, 15,  // Left
+            16, 17, 18,  16, 18, 19,  // Top
+            20, 21, 22,  20, 22, 23   // Bottom
         };
 
         // 实际上 glVertexAttribPointer, glEnableVertexAttribArray 属于VAO[如何解析]的部分
         // - VBO（Vertex Buffer Object）：存储顶点数据。
         // - VAO（Vertex Array Object）：记录如何解析这些顶点数据，以及使用哪些 VBO。
 
-        GLuint VAO, VBO, EBO;
+        GLuint planeVAO = 0;
+        GLuint planeVBO = 0;
+        GLuint planeEBO = 0;
 
         // 1. 使用现代DSA(Direct State Access)创建对象并给予默认状态.
-        glCreateVertexArrays(1, &VAO);
-        glCreateBuffers(1, &VBO);
-        glCreateBuffers(1, &EBO);
+        glCreateVertexArrays(1, &planeVAO);
+        glCreateBuffers(1, &planeVBO);
+        glCreateBuffers(1, &planeEBO);
 
         // 2. 配置VBO/EBO, 使用不可变存储
         //                  名称, 大小,             顶点数组指针, ...
-        glNamedBufferStorage(VBO, sizeof(vertices), vertices, 0);
-        glNamedBufferStorage(EBO, sizeof(indices), indices, 0);
+       glNamedBufferStorage(
+            planeVBO,
+            sizeof(planeVertices),
+            planeVertices,
+            0
+        );
 
-        // 3. 设置VAO顶点缓冲绑定
-        constexpr GLsizei stride = 8 * sizeof(float);   // 设置超参数, 便于后续修改
-        //                       VAO名称, 缓冲区索引, 缓冲区名称, 数据起始偏移量, 步长
-        glVertexArrayVertexBuffer(VAO, 0, VBO, 0, stride);
-        glVertexArrayElementBuffer(VAO, EBO);
-
-
-        // 4. 配置顶点属性
-        // 位置属性 (location = 0)
-        glEnableVertexArrayAttrib(VAO, 0);
-                                // 名称, location, 顶点分量数, type, 是否normalize, 起始偏移量
-        glVertexArrayAttribFormat(VAO, 0, 3, GL_FLOAT, GL_FALSE, 0);
-                                // name, 属性索引, 顶点缓冲区索引
-        glVertexArrayAttribBinding(VAO, 0, 0);
+        glNamedBufferStorage(
+            planeEBO,
+            sizeof(planeIndices),
+            planeIndices,
+            0
+        );
+        // 3. 设置VAO顶点缓冲绑定, 使用定义的辅助函数简化代码
+        configureMeshVAO(planeVAO, planeVBO, planeEBO);
 
 
-        // 颜色属性 (location = 1)
-        glEnableVertexArrayAttrib(VAO, 1);
-        glVertexArrayAttribFormat(VAO, 1, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float));
-        glVertexArrayAttribBinding(VAO, 1, 0);
+        GLuint cubeVAO, cubeVBO, cubeEBO;
 
-        // 纹理坐标属性 (location = 2)：2 个 float，偏移跳过 6 个 float
-        glEnableVertexArrayAttrib(VAO, 2);
-        glVertexArrayAttribFormat(VAO, 2, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(float));
-        glVertexArrayAttribBinding(VAO, 2, 0);
+        glCreateVertexArrays(1, &cubeVAO);
+        glCreateBuffers(1, &cubeVBO);
+        glCreateBuffers(1, &cubeEBO);
 
-        // 5. [原本是]解除绑定, 使用DSA方式不会修改当前context, 所以无需解绑
+        // Immutable buffer storage
+        glNamedBufferStorage(
+            cubeVBO, sizeof(cubeVertices), cubeVertices, 0
+        );
+        glNamedBufferStorage(
+            cubeEBO, sizeof(cubeIndices), cubeIndices, 0
+        );
+
+        configureMeshVAO(cubeVAO, cubeVBO, cubeEBO);
 
         // Rendering: 清空颜色缓存
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);   // 清空后填充的颜色, 状态设置, 可以在循环外
+        // 启用深度测试
+        glEnable(GL_DEPTH_TEST);
+
+        // 启用背面剔除, 可以节省一半的计算. 被模型自身遮挡的背面像素就不再计算了
+        // 但注意, 非封闭的面片, 如果背向观察就会消失. 所以往往用于封闭实体
+        glEnable(GL_CULL_FACE);   // 1. 开启面剔除开关
+        glCullFace(GL_BACK);      // 2. 剔除哪一面：背面
+        glFrontFace(GL_CCW);      // 3. 怎么定义正面：逆时针
+        
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);  // 规定实心展示
+
         // 调用对应shader
         shader.use();                   // 着色器不改变, 所以可以循环外设置
         catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
         mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
 
-        // Model
+        // Model - Plane
         constexpr GLint MODEL_LOCATION = 1;
-        Transform transform;
-        transform.setPosition({0.3f, 0.0f, 0.0f});
-        transform.setRotationEulerXYZ({0.0f, 0.0f, 0.523599f});
-        transform.setScale({0.8f, 0.8f, 1.0f});
+        Transform planeTransform;
+        planeTransform.setPosition({0.0f, -0.5f, 0.0f});
+        planeTransform.setScale({10.0f, 1.0f, 10.0f});
 
-        const glm::mat4 model = transform.modelMatrix();
-        shader.setMat4(MODEL_LOCATION, model);
+        // Model - Cube
+        Transform cubeTransform;
+        cubeTransform.setPosition({0.0f, 0.0f, 0.0f});
+
 
         // View
         constexpr GLint VIEW_LOCATION = 2;
@@ -297,15 +422,7 @@ int main() {
             shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
             
             // render:
-            glClear(GL_COLOR_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
-
-            // 需求: 颜色随时间变化
-            // 获取自 glfwInit() 起经过的秒数，用于驱动动画或随时间变化的 shader 参数
-            const double timeValue = glfwGetTime();
-
-            shader.setFloat(0, static_cast<float>(timeValue));
-
-            glBindVertexArray(VAO);     // 因为我们实际上没有修改VAO, 所以每次赋值回来就可以
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
 
             // 检查窗口变化(frame大小, fov大小), 应用projection变换
             const float currentFov = camera.fovDegrees();
@@ -325,20 +442,50 @@ int main() {
                     lastFovDegrees = currentFov;
                 }
 
+            // Draw Plane
+            {
+                const glm::mat4 model = planeTransform.modelMatrix();
 
-            // 绘制实心矩形:
-            // glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);   // shape, #indices, type of index, 偏移量
+                const glm::mat3 normalMatrix =
+                    glm::transpose(glm::inverse(glm::mat3(model)));
 
-            // 绘制一半线框, 一半实心:
-                // 第一个三角形：实心
-            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-            glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT, nullptr);
+                shader.setMat4(MODEL_LOCATION, model);
+                shader.setMat3(4, normalMatrix);
 
-                // 第二个三角形：线框
-            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-            glDrawElements(GL_TRIANGLES, 3, GL_UNSIGNED_INT,
-                        (void*)(3 * sizeof(unsigned int)));
+                glBindVertexArray(planeVAO);
 
+                glDrawElements(
+                    GL_TRIANGLES,
+                    6,
+                    GL_UNSIGNED_INT,
+                    nullptr
+                );
+            }
+
+            // Draw Cube
+            {
+                cubeTransform.rotateLocal(
+                    deltaTime * 0.5f,
+                    glm::vec3(0.0f, 1.0f, 0.0f)
+                );
+
+                const glm::mat4 model = cubeTransform.modelMatrix();
+
+                const glm::mat3 normalMatrix = cubeTransform.normalMatrix();
+
+                shader.setMat4(MODEL_LOCATION, model);
+                shader.setMat3(4, normalMatrix);
+
+                glBindVertexArray(cubeVAO);
+
+                glDrawElements(
+                    GL_TRIANGLES,
+                    36,
+                    GL_UNSIGNED_INT,
+                    nullptr
+                );
+            }
+            
             glfwSwapBuffers(window);    // double buffer[双缓冲绘图], 使得整个图像可以瞬间被显示.
                                         // 前缓冲在屏幕展示, 后缓冲计算下一个屏幕图像, 交换后完成更新
             glfwPollEvents();       // 检查事件并更新
@@ -348,14 +495,20 @@ int main() {
         // 输入: n - 待删除的 VAO 数量; arrays - 存放 VAO ID 的数组指针
         // 输出: 无
         // 作用: 释放 GPU 上的顶点数组对象
-        glDeleteVertexArrays(1, &VAO);
+        glDeleteVertexArrays(1, &planeVAO);
 
         // [首次出现] glDeleteBuffers(n, buffers)
         // 输入: n - 待删除的缓冲对象数量; buffers - 存放缓冲 ID 的数组指针
         // 输出: 无
         // 作用: 释放 GPU 上的 VBO / EBO 缓冲对象
-        glDeleteBuffers(1, &VBO);
-        glDeleteBuffers(1, &EBO);
+        glDeleteBuffers(1, &planeVBO);
+        glDeleteBuffers(1, &planeEBO);
+
+        // 释放Cube资源
+        glDeleteVertexArrays(1, &cubeVAO);
+        glDeleteBuffers(1, &cubeVBO);
+        glDeleteBuffers(1, &cubeEBO);
+
     } catch (const std::exception& e) {
         // [首次出现] std::exception::what()
         // 输入: 无

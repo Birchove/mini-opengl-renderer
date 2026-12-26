@@ -76,6 +76,13 @@ public:
         return translation * rotation * scaling;
     }
 
+    // 得到normalMatrix
+    [[nodiscard]] glm::mat3 normalMatrix() const {
+        return glm::transpose(
+            glm::inverse(glm::mat3(modelMatrix()))
+        );
+    }
+
 
 private:
     glm::vec3 position_ {0.0f};
