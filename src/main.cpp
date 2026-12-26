@@ -54,6 +54,21 @@ struct Vertex {
     glm::vec2 uv;       // 映射到的纹理坐标
 };
 
+// 点光源数据
+// 衰减方程
+struct Attenuation {
+    float constant = 1.0f;
+    float linear = 0.09f;
+    float quadratic = 0.032f;
+};
+// 点光源
+struct PointLight {
+    glm::vec3 position{1.2f, 2.0f, 2.0f};
+    glm::vec3 color{1.0f, 1.0f, 1.0f};
+
+    Attenuation attenuation;
+};
+
 
 // 鼠标输入状态
 struct CameraInputState {
@@ -353,6 +368,43 @@ int main() {
         shader.use();                   // 着色器不改变, 所以可以循环外设置
         catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
         mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
+
+        // point Light settings
+        {
+            constexpr GLint LIGHT_POSITION_LOCATION = 5;
+            constexpr GLint LIGHT_COLOR_LOCATION = 6;
+
+            constexpr GLint LIGHT_CONSTANT_LOCATION = 7;
+            constexpr GLint LIGHT_LINEAR_LOCATION = 8;
+            constexpr GLint LIGHT_QUADRATIC_LOCATION = 9;
+
+            const PointLight pointLight{};
+
+            shader.setVec3(
+                LIGHT_POSITION_LOCATION,
+                pointLight.position
+            );
+
+            shader.setVec3(
+                LIGHT_COLOR_LOCATION,
+                pointLight.color
+            );
+
+            shader.setFloat(
+                LIGHT_CONSTANT_LOCATION,
+                pointLight.attenuation.constant
+            );
+
+            shader.setFloat(
+                LIGHT_LINEAR_LOCATION,
+                pointLight.attenuation.linear
+            );
+
+            shader.setFloat(
+                LIGHT_QUADRATIC_LOCATION,
+                pointLight.attenuation.quadratic
+            );
+        }
 
         // Model - Plane
         constexpr GLint MODEL_LOCATION = 1;

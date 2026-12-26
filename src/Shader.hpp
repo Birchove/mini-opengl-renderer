@@ -47,6 +47,7 @@ class Shader {
  
     void setMat4(GLint location, const glm::mat4& value) const;
     void setMat3(GLint location, const glm::mat3& value) const;
+    void setVec3(GLint location, const glm::vec3& value) const;
 
   private:
     // GL unsigned int

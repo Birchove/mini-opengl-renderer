@@ -5,7 +5,7 @@ layout (location = 0) in vec3 aPos; // 拿到CPU中的顶点数据(VOA)
 layout (location = 1) in vec3 aNormal;  // 顶点法线：对应 VAO 1 号槽位
 layout (location = 2) in vec2 aTexCoord;  // 纹理坐标UV, 对应到VOA2号槽位
 
-// 这部分是UBO(uniform ..), 只要是不同的buffer object, 存储空间就不同, location就可重
+// 这部分是uniform变量, 只要是不同的buffer object, 存储空间就不同, location就可重
 layout (location = 1) uniform mat4 uModel; 
 layout (location = 2) uniform mat4 uView;
 layout (location = 3) uniform mat4 uProjection;
@@ -14,18 +14,35 @@ layout (location = 3) uniform mat4 uProjection;
 // 单独给出法线矩阵, 使得其在任何情况下都能正确变换
 layout (location = 4) uniform mat3 uNormalMatrix;
 
-out vec3 NormalColor;  // 输出给片元着色器的法线可视化(作为颜色展示)（光栅化阶段会自动插值）
-out vec2 TexCoord;
+
+// 定义结构体同时声明一个实例
+// GLSL 里的 Interface Block（接口块）
+// 之所以必须这样写（不能先定义类型、再单独声明实例），是因为它不是真正的通用数据类型。
+// Vertex Shader -> Frag Shader
+out VS_OUT {
+    vec3 worldPosition;
+    vec3 worldNormal;
+    vec2 texCoord;
+} vs_out;
 
 void main()
 {
+    // local space -> world space
+    vec4 worldPosition = uModel * vec4(aPos, 1.0);
+
+    // 单独提取前3维, 节省计算资源, 交给frag的光栅化插值不需要w分量
+    vs_out.worldPosition = worldPosition.xyz;
+        // 变换到对应世界中的法线坐标
+    // 这里不需要normalization, 因为vert shader进入frag shader时
+    // 需要先进行插值计算, 插值得到的中间像素的向量一定小于1
+    // 在Frag中做normalization才是(必需的)正确的
+    vs_out.worldNormal = uNormalMatrix * aNormal;
+    
+    vs_out.texCoord = aTexCoord;
+
     // 增加Model Transformation
     // 此变量名完全不可修改, opengl隐式传递, 用于确认当前顶点应该映射到世界坐标的哪一个
-    gl_Position = uProjection * uView * uModel * vec4(aPos, 1.0);
-    // 变换到对应世界中的法线坐标
-    vec3 worldNormal = normalize(uNormalMatrix * aNormal);
+    gl_Position = uProjection * uView * worldPosition;
     
-    // 将 [-1, 1] 映射到 [0, 1]，用于法线可视化
-    NormalColor = worldNormal * 0.5 + vec3(0.5);
-    TexCoord = aTexCoord;
+
 }

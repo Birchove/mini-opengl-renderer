@@ -153,6 +153,15 @@ void Shader::setMat3(GLint location, const glm::mat3& value) const {
     );
 }
 
+void Shader::setVec3(GLint location, const glm::vec3& value) const {
+    glProgramUniform3fv(
+        programId_,
+        location,
+        1,
+        glm::value_ptr(value)
+    );
+}
+
 
 std::string Shader::readFile(const std::filesystem::path& path) {
     // 作用: 创建并尝试打开用于读取的本地文件流
