@@ -61,6 +61,7 @@ struct Attenuation {
     float linear = 0.09f;
     float quadratic = 0.032f;
 };
+
 // 点光源
 struct PointLight {
     glm::vec3 position{1.2f, 2.0f, 2.0f};
@@ -70,6 +71,13 @@ struct PointLight {
     float intensity = 1.0f;     // 光源本身的性质
 };
 
+// 材质参数
+struct Material {
+    glm::vec3 ambient {0.1f};
+    glm::vec3 diffuse {1.0f};
+    glm::vec3 specular {0.5f};
+    float shininess = 32.0f;
+};
 
 // 鼠标输入状态
 struct CameraInputState {
@@ -367,12 +375,16 @@ int main() {
 
         // 调用对应shader
         shader.use();                   // 着色器不改变, 所以可以循环外设置
-        catTexture.bind(0);             // 把 Cat03.jpg 绑定到 0 号纹理单元
-        mioTexture.bind(1);             // texture 循环中不变, 可以拿出来
 
         // 循环中修改, 所以需要放到循环可见的位置
         // 下方的大括号会屏蔽, 不能直接放到大括号内
         constexpr GLint VIEW_POSITION_LOCATION = 11;
+
+        // 材质分量的对应location
+        constexpr GLint MATERIAL_AMBIENT_LOCATION = 12;
+        constexpr GLint MATERIAL_DIFFUSE_LOCATION = 13;
+        constexpr GLint MATERIAL_SPECULAR_LOCATION = 14;
+        constexpr GLint MATERIAL_SHININESS_LOCATION = 15; 
 
         // point Light settings
         {
@@ -428,6 +440,21 @@ int main() {
         Transform cubeTransform;
         cubeTransform.setPosition({0.0f, 0.0f, 0.0f});
 
+        // Material - Plane
+        const Material planeMaterial{
+            {0.1f, 0.1f, 0.1f},  // Ambient
+            {1.0f, 1.0f, 1.0f},  // Diffuse
+            {0.04f, 0.04f, 0.04f}, // Specular
+            8.0f                 // Shininess
+        };
+
+        // Material - Cube
+        const Material cubeMaterial{
+            {0.1f, 0.1f, 0.1f},
+            {1.0f, 1.0f, 1.0f},
+            {0.5f, 0.5f, 0.5f},
+            64.0f
+        };
 
         // View
         constexpr GLint VIEW_LOCATION = 2;
@@ -510,6 +537,7 @@ int main() {
 
             // Draw Plane
             {
+                // model 本身绘制
                 const glm::mat4 model = planeTransform.modelMatrix();
 
                 const glm::mat3 normalMatrix = planeTransform.normalMatrix();
@@ -517,6 +545,32 @@ int main() {
                 shader.setMat4(MODEL_LOCATION, model);
                 shader.setMat3(NORMAL_MATRIX_LOCATION, normalMatrix);
 
+                // 材质/纹理 的绘制
+                // Bind Diffuse Map
+                mioTexture.bind(0);
+
+                // Apply Material
+                shader.setVec3(
+                    MATERIAL_AMBIENT_LOCATION,
+                    planeMaterial.ambient
+                );
+
+                shader.setVec3(
+                    MATERIAL_DIFFUSE_LOCATION,
+                    planeMaterial.diffuse
+                );
+
+                shader.setVec3(
+                    MATERIAL_SPECULAR_LOCATION,
+                    planeMaterial.specular
+                );
+
+                shader.setFloat(
+                    MATERIAL_SHININESS_LOCATION,
+                    planeMaterial.shininess
+                );
+
+                // 完成绑定
                 glBindVertexArray(planeVAO);
 
                 glDrawElements(
@@ -541,6 +595,32 @@ int main() {
                 shader.setMat4(MODEL_LOCATION, model);
                 shader.setMat3(NORMAL_MATRIX_LOCATION, normalMatrix);
 
+                // 材质/纹理 绑定
+                // Bind Diffuse Map
+                catTexture.bind(0);
+
+                // Apply Material
+                shader.setVec3(
+                    MATERIAL_AMBIENT_LOCATION,
+                    cubeMaterial.ambient
+                );
+
+                shader.setVec3(
+                    MATERIAL_DIFFUSE_LOCATION,
+                    cubeMaterial.diffuse
+                );
+
+                shader.setVec3(
+                    MATERIAL_SPECULAR_LOCATION,
+                    cubeMaterial.specular
+                );
+
+                shader.setFloat(
+                    MATERIAL_SHININESS_LOCATION,
+                    cubeMaterial.shininess
+                );
+
+                // 完成绑定
                 glBindVertexArray(cubeVAO);
 
                 glDrawElements(

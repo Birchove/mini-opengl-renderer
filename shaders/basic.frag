@@ -27,6 +27,20 @@ struct PointLight { // 点光源, 注意顺序要和main中location对应
 layout(location = 5) uniform PointLight uLight; // 占用 6 location
 layout(location = 11) uniform vec3 uViewPosition;
 
+// Material
+struct Material {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+    float shininess;
+};
+
+layout(location = 12) uniform Material uMaterial;
+
+// 纹理贴图
+layout(binding = 0) uniform sampler2D uDiffuseMap;
+
+
 void main()
 {
     // Frag 中进行归一化, Surface Normal
@@ -44,26 +58,33 @@ void main()
     // Halfway Vector
     vec3 H = normalize(L + V);
 
+    // Diffuse Map
+    vec3 albedo = texture(
+        uDiffuseMap,        // 采样器
+        fs_in.texCoord      // uv纹理坐标
+    ).rgb * uMaterial.diffuse;  // 丢弃alpha通道
+            // ↑材质影响RGB三通道的保留率
+    
     // Ambient: 环境光 - 常量
-    const float ambientStrength = 0.1;
-    vec3 ambient = vec3(ambientStrength);
+    vec3 ambient = uMaterial.ambient * albedo;
 
     // Diffuse: 漫反射
     float diff = max(dot(N, L), 0.0);
     vec3 lightRadiance = uLight.color * uLight.intensity;
-    vec3 diffuse = diff * lightRadiance;
+    vec3 diffuse = diff * lightRadiance * albedo;
 
     // Specular (Blinn-Phong)
-    const float specularStrength  = 0.5;    // 乘数, 高光的整体亮度, 不影响形状
-    const float shininess = 32.0;   //  指数, 高光的光斑大小和锐利度
 
     float spec = 0;
     // 发生镜面反射前提
-    if (diff > 0.0) {
-        spec = pow(max(dot(N, H), 0.0), shininess);
+    if (diff > 0.0) {                       //  指数, 高光的光斑大小和锐利度
+        spec = pow(max(dot(N, H), 0.0), uMaterial.shininess);
     }
+                    // 乘数, 高光的整体亮度, 不影响形状
+    vec3 specular = uMaterial.specular * spec * lightRadiance;
+// 注意到, albedo 没有作用于specular. 这里是因为我们认为, 镜面反射的颜色主要由光源决定
+// 漫反射和环境光才跟物体本身的颜色有关, 这样能更好地模拟白色高亮
 
-    vec3 specular = specularStrength * spec * lightRadiance;
 
     // Attenuation: 模拟物理: 随距离衰减 -> 计算衰减
     Attenuation att = uLight.attenuation;
