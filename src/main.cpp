@@ -79,6 +79,44 @@ struct Material {
     float shininess = 32.0f;
 };
 
+// 增加光源控制函数: 使用上下左右, pu, pd控制
+void processLightInput(
+    GLFWwindow* window,
+    PointLight& light,
+    float deltaTime
+) {
+    glm::vec3 movement(0.0f);
+    // Horizontal movement
+    if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+        movement.x -= 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+        movement.x += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+        movement.z -= 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+        movement.z += 1.0f;
+
+    // Vertical movement
+    if (glfwGetKey(window, GLFW_KEY_PAGE_UP) == GLFW_PRESS)
+        movement.y += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_PAGE_DOWN) == GLFW_PRESS)
+        movement.y -= 1.0f;
+
+    // Normalize diagonal movement
+    if (glm::dot(movement, movement) > 1.0f)
+        movement = glm::normalize(movement);
+
+    constexpr float LIGHT_SPEED = 2.0f;
+
+    light.position += movement * LIGHT_SPEED * deltaTime;
+}
+
+
+
 // 鼠标输入状态
 struct CameraInputState {
     Camera* camera = nullptr;
@@ -242,6 +280,7 @@ int main() {
         // 作用: 自动处理路径分隔符，定位 shaders/ 目录下的着色器源码文件
         const std::filesystem::path shaderDir(SHADER_DIR);
         Shader shader(shaderDir / "basic.vert", shaderDir / "basic.frag");
+        Shader lightShader(shaderDir / "light.vert",shaderDir / "light.frag");
 
         // 加载 Texture
         const std::filesystem::path textureDir(TEXTURE_DIR);
@@ -373,11 +412,8 @@ int main() {
         
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);  // 规定实心展示
 
-        // 调用对应shader
-        shader.use();                   // 着色器不改变, 所以可以循环外设置
-
+        
         // 循环中修改, 所以需要放到循环可见的位置
-        // 下方的大括号会屏蔽, 不能直接放到大括号内
         constexpr GLint VIEW_POSITION_LOCATION = 11;
 
         // 材质分量的对应location
@@ -386,48 +422,42 @@ int main() {
         constexpr GLint MATERIAL_SPECULAR_LOCATION = 14;
         constexpr GLint MATERIAL_SHININESS_LOCATION = 15; 
 
-        // point Light settings
-        {
-            constexpr GLint LIGHT_POSITION_LOCATION = 5;
-            constexpr GLint LIGHT_COLOR_LOCATION = 6;
+        // Point Light
+        constexpr GLint LIGHT_POSITION_LOCATION = 5;
+        constexpr GLint LIGHT_COLOR_LOCATION = 6;
 
-            constexpr GLint LIGHT_CONSTANT_LOCATION = 7;
-            constexpr GLint LIGHT_LINEAR_LOCATION = 8;
-            constexpr GLint LIGHT_QUADRATIC_LOCATION = 9;
-            constexpr GLint LIGHT_INTENSITY_LOCATION = 10;
+        constexpr GLint LIGHT_CONSTANT_LOCATION = 7;
+        constexpr GLint LIGHT_LINEAR_LOCATION = 8;
+        constexpr GLint LIGHT_QUADRATIC_LOCATION = 9;
+        constexpr GLint LIGHT_INTENSITY_LOCATION = 10;
 
-            const PointLight pointLight{};
+        PointLight pointLight{};
 
-            shader.setVec3(
-                LIGHT_POSITION_LOCATION,
-                pointLight.position
-            );
+        // Static light properties
+        shader.setVec3(
+            LIGHT_COLOR_LOCATION,
+            pointLight.color
+        );
 
-            shader.setVec3(
-                LIGHT_COLOR_LOCATION,
-                pointLight.color
-            );
+        shader.setFloat(
+            LIGHT_CONSTANT_LOCATION,
+            pointLight.attenuation.constant
+        );
 
-            shader.setFloat(
-                LIGHT_CONSTANT_LOCATION,
-                pointLight.attenuation.constant
-            );
+        shader.setFloat(
+            LIGHT_LINEAR_LOCATION,
+            pointLight.attenuation.linear
+        );
 
-            shader.setFloat(
-                LIGHT_LINEAR_LOCATION,
-                pointLight.attenuation.linear
-            );
+        shader.setFloat(
+            LIGHT_QUADRATIC_LOCATION,
+            pointLight.attenuation.quadratic
+        );
 
-            shader.setFloat(
-                LIGHT_QUADRATIC_LOCATION,
-                pointLight.attenuation.quadratic
-            );
-
-            shader.setFloat(
-                LIGHT_INTENSITY_LOCATION,
-                pointLight.intensity
-            );
-        }
+        shader.setFloat(
+            LIGHT_INTENSITY_LOCATION,
+            pointLight.intensity
+        );
 
         // Model - Plane
         constexpr GLint MODEL_LOCATION = 1;
@@ -439,6 +469,10 @@ int main() {
         constexpr GLint NORMAL_MATRIX_LOCATION = 4;
         Transform cubeTransform;
         cubeTransform.setPosition({0.0f, 0.0f, 0.0f});
+
+        // Model - light
+        Transform lightTransform;
+        lightTransform.setScale({0.15f, 0.15f, 0.15f});
 
         // Material - Plane
         const Material planeMaterial{
@@ -509,11 +543,19 @@ int main() {
 
             // 输入: 检查键盘, 鼠标事件
             processInput(window, camera, deltaTime);
+            processLightInput(window, pointLight, deltaTime);
 
             // 每帧更新 Camera Uniform
             shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
             shader.setVec3(VIEW_POSITION_LOCATION, camera.position());
             
+            // Light uniform, 供shader计算其表面数值
+            shader.setVec3(LIGHT_POSITION_LOCATION, pointLight.position);
+            
+            // light 本身的位置, 变换以及本身的shader, 用于展示light自己
+            lightTransform.setPosition(pointLight.position);
+            lightShader.setMat4(2, camera.viewMatrix());
+
             // render:
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
 
@@ -529,11 +571,16 @@ int main() {
                     const glm::mat4 projection = camera.projectionMatrix(aspect);
 
                     shader.setMat4(PROJECTION_LOCATION, projection);
+                    // Light Shader
+                    lightShader.setMat4(3, projection);
 
                     lastWidth = framebufferWidth;
                     lastHeight = framebufferHeight;
                     lastFovDegrees = currentFov;
                 }
+
+            shader.use();   // 使用shader
+            // 因为同时用了lightshader, 所以需要在循环内use()
 
             // Draw Plane
             {
@@ -621,6 +668,30 @@ int main() {
                 );
 
                 // 完成绑定
+                glBindVertexArray(cubeVAO);
+
+                glDrawElements(
+                    GL_TRIANGLES,
+                    36,
+                    GL_UNSIGNED_INT,
+                    nullptr
+                );
+            }
+
+            // Draw Light Source
+            {
+                lightShader.setMat4(
+                    1,
+                    lightTransform.modelMatrix()
+                );
+
+                lightShader.setVec3(
+                    4,
+                    pointLight.color
+                );
+
+                lightShader.use();
+
                 glBindVertexArray(cubeVAO);
 
                 glDrawElements(
