@@ -4,12 +4,20 @@
 
 #include <filesystem>
 
+// 增加颜色空间参数, 补充线性空间
+enum class TextureColorSpace {
+    Linear,
+    SRGB
+};
+
 class Texture {
 public:
-    // explicit关键字只能用于修饰只有一个参数的类构造函数
-    // 准确而言, 是除了第一个参数外其余都有默认值. 它的作用是表明该构造函数是显示的, 而非隐式的
-    // 即该构造函数必须传参
-    explicit Texture(const std::filesystem::path& path, bool flipVertically = true);
+    
+    Texture (
+        const std::filesystem::path& path,
+        TextureColorSpace colorSpace,
+        bool flipVertically = true
+    );
 
     ~Texture();
 

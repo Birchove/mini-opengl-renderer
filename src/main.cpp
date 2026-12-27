@@ -241,6 +241,8 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);  // 主版本
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);  // 次版本， 合起来就是 4.6
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // 使用core profile
+    // 请求 GLFW 创建支持 sRGB 编码的默认 Framebuffer
+    glfwWindowHint(GLFW_SRGB_CAPABLE, GLFW_TRUE);
 
     // 操作系统的窗口尺寸, exe程序的窗口大小
     GLFWwindow* window = glfwCreateWindow(1600, 1200, "MiniRenderer", nullptr, nullptr);
@@ -254,11 +256,34 @@ int main() {
 
     glfwMakeContextCurrent(window);
 
+    // 检查GLAD初始化
     if (!gladLoadGL(glfwGetProcAddress)) {  // glad 2 api形式
         std::cout << "Fail to initialize GLAD" << std::endl;
         glfwTerminate();
         return -1;
     }
+
+    // 检查Framebuffer是否支持sRGB编码
+    GLint framebufferEncoding = GL_LINEAR;
+
+    glGetFramebufferAttachmentParameteriv(
+        GL_FRAMEBUFFER,
+        GL_BACK_LEFT,
+        GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING,
+        &framebufferEncoding
+    );
+
+    if (framebufferEncoding != GL_SRGB) {
+        std::cerr << "ERROR: sRGB framebuffer is not supported."
+                << std::endl;
+
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return -1;
+    }
+
+    // 启用硬件 sRGB 输出编码
+    glEnable(GL_FRAMEBUFFER_SRGB);
 
     // 视口大小, window 内的位置: 从window左下角开始 
     // 查询到真实的 Framebuffer 尺寸
@@ -284,8 +309,8 @@ int main() {
 
         // 加载 Texture
         const std::filesystem::path textureDir(TEXTURE_DIR);
-        Texture catTexture(textureDir / "Cat03.jpg");   // channels == 3
-        Texture mioTexture(textureDir / "mio11.png");   // channels == 4
+        Texture catTexture(textureDir / "Cat03.jpg", TextureColorSpace::SRGB);   // channels == 3
+        Texture mioTexture(textureDir / "mio11.png", TextureColorSpace::SRGB);   // channels == 4
 
         // 创建水平地面
         Vertex planeVertices[] = {
@@ -533,6 +558,12 @@ int main() {
         //  FOV 缓存
         float lastFovDegrees = -1.0f;
 
+        // Gamma Correction
+        bool gammaCorrectionEnabled = true;
+
+        // 用于检测 G 键的按下边沿，避免长按时反复切换
+        bool gammaToggleKeyWasPressed = false;
+
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {
             const double currentFrame = glfwGetTime();
@@ -545,6 +576,27 @@ int main() {
             processInput(window, camera, deltaTime);
             processLightInput(window, pointLight, deltaTime);
 
+            // Gamma Correction Toggle (G)
+            const bool gammaToggleKeyPressed =
+                glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS;
+
+            if (gammaToggleKeyPressed && !gammaToggleKeyWasPressed) {
+                gammaCorrectionEnabled = !gammaCorrectionEnabled;
+
+                if (gammaCorrectionEnabled) {
+                    glEnable(GL_FRAMEBUFFER_SRGB);
+                } else {
+                    glDisable(GL_FRAMEBUFFER_SRGB);
+                }
+
+                std::cout << "Gamma Correction: "
+                        << (gammaCorrectionEnabled ? "ON" : "OFF")
+                        << std::endl;
+            }
+
+            gammaToggleKeyWasPressed = gammaToggleKeyPressed;
+
+            
             // 每帧更新 Camera Uniform
             shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
             shader.setVec3(VIEW_POSITION_LOCATION, camera.position());
@@ -706,7 +758,7 @@ int main() {
                                         // 前缓冲在屏幕展示, 后缓冲计算下一个屏幕图像, 交换后完成更新
             glfwPollEvents();       // 检查事件并更新
         }
-
+        
         // [首次出现] glDeleteVertexArrays(n, arrays)
         // 输入: n - 待删除的 VAO 数量; arrays - 存放 VAO ID 的数组指针
         // 输出: 无

@@ -15,8 +15,11 @@
 #include <algorithm>
 #include <bit>
 
-Texture::Texture(const std::filesystem::path& path, bool flipVertically) {
-    
+Texture::Texture(
+    const std::filesystem::path& path,
+    TextureColorSpace colorSpace,
+    bool flipVertically
+) {
     // 非零(1/true)时在加载时垂直翻转图像
     // 自动适配 OpenGL 纹理坐标原点在左下角（大多数图片文件原点在左上角）
     stbi_set_flip_vertically_on_load(flipVertically ? 1 : 0);
@@ -35,6 +38,14 @@ Texture::Texture(const std::filesystem::path& path, bool flipVertically) {
     // 自动兼容不同通道数图片
     GLenum format = GL_RGB;         // CPU 格式
     GLenum internalFormat = GL_RGB8;    // GPU 格式
+    // 只有多通道可能是sRGB纹理
+    if (colorSpace == TextureColorSpace::SRGB && channels < 3) {
+        stbi_image_free(data);
+        throw std::runtime_error(
+            "ERROR::TEXTURE::SRGB_REQUIRES_RGB_OR_RGBA: " + pathStr
+        );
+    }
+        
     switch (channels)
     {
     case 1:
@@ -47,11 +58,18 @@ Texture::Texture(const std::filesystem::path& path, bool flipVertically) {
         break;
     case 3:
         format = GL_RGB;
-        internalFormat = GL_RGB8;
+        // RGB. RGBA 使用sRGB读取, 单通道或双通道视为数据贴图
+        internalFormat =
+            (colorSpace == TextureColorSpace::SRGB)
+            ? GL_SRGB8
+            : GL_RGB8;
         break;
     case 4:
         format = GL_RGBA;
-        internalFormat = GL_RGBA8;
+        internalFormat =
+            (colorSpace == TextureColorSpace::SRGB)
+            ? GL_SRGB8_ALPHA8
+            : GL_RGBA8;
         break;
     default:
         // 不存在的通道数情况, 释放资源后报错
