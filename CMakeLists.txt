@@ -67,6 +67,8 @@ add_executable(${PROJECT_NAME}
 
     src/graphics/Shader.cpp
     src/graphics/Texture.cpp
+
+    src/scene/Primitives.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE

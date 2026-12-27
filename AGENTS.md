@@ -1,26 +1,65 @@
-# Mini OpenGL Renderer 开发规范
+# Mini OpenGL Renderer — Development Guidelines
 
-本仓库是现代 C++ OpenGL 学习 / 实验工程。当前阶段只验证环境，后续再逐步加入渲染内容。
+## Project
 
-## 技术约束
+A modern C++ OpenGL renderer for learning and experimenting
+with real-time graphics programming.
 
-- 使用 C++20、OpenGL 4.6 Core Profile、GLSL 4.60。
-- 使用 GLFW、GLAD 2、GLM、CMake。
-- 依赖通过 CMake FetchContent 管理，并固定版本。
-- GLAD 必须使用 GLAD 2 接口：`#include <glad/gl.h>` 与 `gladLoadGL()`。
-- 无法创建 OpenGL 4.6 Context 时直接失败，禁止静默降级到 3.3 或其他版本。
+## Technology Constraints
 
-## 代码规范
+- C++20
+- OpenGL 4.6 Core Profile
+- GLSL 4.60
+- GLFW 3.5.1
+- GLAD 2
+- GLM
+- stb_image
+- CMake FetchContent
 
-- 禁止使用 OpenGL Fixed Function Pipeline。
-- 禁止使用 `glBegin()`、`glEnd()` 等旧式立即模式 API。
-- 不要提前设计复杂的 Renderer 架构。
-- 不要引入暂时不需要的依赖。
-- 修改后应能用 MSVC x64 的 Debug / Release 配置编译通过。
+## Graphics Constraints
 
-## 目录约定
+- No Fixed Function Pipeline.
+- Use DSA for new OpenGL resource configuration.
+- Keep GPU resource ownership explicit.
+- OpenGL resources must be destroyed before Context destruction.
+- GPU-owning classes should use RAII.
+- GPU-owning classes should prohibit copying and support safe moves.
 
-- `src/`：C++ 源码
-- `shaders/`：GLSL 着色器
-- `assets/`：纹理等资源
-- `build/`：本地构建目录，不入库
+## Architecture
+
+- src/core/: Basic CPU-side components.
+- src/graphics/: GPU resources and graphics-related classes.
+- src/main.cpp: Application entry and current rendering flow.
+- shaders/: GLSL source files.
+- assets/: Models and textures.
+- learning_notes/: Learning documentation.
+
+## Code Principles
+
+- Prefer incremental modifications.
+- Preserve existing functionality.
+- Avoid unnecessary abstraction.
+- Do not introduce Renderer, ResourceManager,
+  SceneManager or ECS without a concrete requirement.
+- Keep interfaces small and explicit.
+- Avoid unrelated refactoring.
+- Use descriptive names and consistent formatting.
+
+## Development Workflow
+
+For each implementation step:
+
+1. Explain the design and affected files.
+2. Make the smallest necessary changes.
+3. Build and run the project.
+4. Verify existing functionality.
+5. Proceed only after the current step is complete.
+
+## Build Verification
+
+Target: MSVC x64.
+
+Both Debug and Release configurations should compile successfully.
+
+OpenGL 4.6 Context creation failure must be reported.
+Do not silently downgrade the OpenGL version.

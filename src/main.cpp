@@ -5,6 +5,9 @@
 #include "app/InputController.hpp"
 #include "scene/Light.hpp"
 #include "scene/Material.hpp"
+#include "graphics/Vertex.hpp"
+#include "graphics/MeshData.hpp"
+#include "scene/Primitives.hpp"
 
 #include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
 #include <GLFW/glfw3.h>     // GLFW: 窗口和输入管理器， FrameWork
@@ -16,19 +19,13 @@
 #include <iostream>
 #include <cstddef>
 #include <algorithm>
+#include <cstdint>
 
 // 调整window大小时, 视口大小应同步改变.
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     (void)window;  // 消除 MSVC /W4 未使用参数警告
     glViewport(0, 0, width, height);
 }
-
-// 顶点数据
-struct Vertex {
-    glm::vec3 position; // 顶点位置
-    glm::vec3 normal;   // 法向量(单位)
-    glm::vec2 uv;       // 映射到的纹理坐标
-};
 
 
 // 全局的辅助VAO配置函数, 避免重复codes
@@ -166,69 +163,10 @@ int main() {
         Texture catTexture(textureDir / "Cat03.jpg", TextureColorSpace::SRGB);   // channels == 3
         Texture mioTexture(textureDir / "mio11.png", TextureColorSpace::SRGB);   // channels == 4
 
-        // 创建水平地面
-        Vertex planeVertices[] = {
-            // Position          Normal       UV
-
-            {{-0.5f, 0.0f, -0.5f}, {0, 1, 0}, {0, 0}},
-            {{-0.5f, 0.0f,  0.5f}, {0, 1, 0}, {0, 5}},
-            {{ 0.5f, 0.0f,  0.5f}, {0, 1, 0}, {5, 5}},
-            {{ 0.5f, 0.0f, -0.5f}, {0, 1, 0}, {5, 0}}
-        };
-
-        GLuint planeIndices[] = {
-            0, 1, 2,
-            0, 2, 3
-        };
-
-        // Cube: 6 faces × 4 vertices = 24 vertices
-        Vertex cubeVertices[] = {
-            // Front (+Z)
-            {{-0.5f, -0.5f,  0.5f}, { 0,  0,  1}, {0, 0}},
-            {{ 0.5f, -0.5f,  0.5f}, { 0,  0,  1}, {1, 0}},
-            {{ 0.5f,  0.5f,  0.5f}, { 0,  0,  1}, {1, 1}},
-            {{-0.5f,  0.5f,  0.5f}, { 0,  0,  1}, {0, 1}},
-
-            // Back (-Z)
-            {{ 0.5f, -0.5f, -0.5f}, { 0,  0, -1}, {0, 0}},
-            {{-0.5f, -0.5f, -0.5f}, { 0,  0, -1}, {1, 0}},
-            {{-0.5f,  0.5f, -0.5f}, { 0,  0, -1}, {1, 1}},
-            {{ 0.5f,  0.5f, -0.5f}, { 0,  0, -1}, {0, 1}},
-
-            // Right (+X)
-            {{ 0.5f, -0.5f,  0.5f}, { 1,  0,  0}, {0, 0}},
-            {{ 0.5f, -0.5f, -0.5f}, { 1,  0,  0}, {1, 0}},
-            {{ 0.5f,  0.5f, -0.5f}, { 1,  0,  0}, {1, 1}},
-            {{ 0.5f,  0.5f,  0.5f}, { 1,  0,  0}, {0, 1}},
-
-            // Left (-X)
-            {{-0.5f, -0.5f, -0.5f}, {-1,  0,  0}, {0, 0}},
-            {{-0.5f, -0.5f,  0.5f}, {-1,  0,  0}, {1, 0}},
-            {{-0.5f,  0.5f,  0.5f}, {-1,  0,  0}, {1, 1}},
-            {{-0.5f,  0.5f, -0.5f}, {-1,  0,  0}, {0, 1}},
-
-            // Top (+Y)
-            {{-0.5f,  0.5f,  0.5f}, { 0,  1,  0}, {0, 0}},
-            {{ 0.5f,  0.5f,  0.5f}, { 0,  1,  0}, {1, 0}},
-            {{ 0.5f,  0.5f, -0.5f}, { 0,  1,  0}, {1, 1}},
-            {{-0.5f,  0.5f, -0.5f}, { 0,  1,  0}, {0, 1}},
-
-            // Bottom (-Y)
-            {{-0.5f, -0.5f, -0.5f}, { 0, -1,  0}, {0, 0}},
-            {{ 0.5f, -0.5f, -0.5f}, { 0, -1,  0}, {1, 0}},
-            {{ 0.5f, -0.5f,  0.5f}, { 0, -1,  0}, {1, 1}},
-            {{-0.5f, -0.5f,  0.5f}, { 0, -1,  0}, {0, 1}}
-        };
-
-        // 6 faces × 2 triangles × 3 indices = 36 indices
-        unsigned int cubeIndices[] = {
-            0,  1,  2,   0,  2,  3,  // Front
-            4,  5,  6,   4,  6,  7,  // Back
-            8,  9, 10,   8, 10, 11,  // Right
-            12, 13, 14,  12, 14, 15,  // Left
-            16, 17, 18,  16, 18, 19,  // Top
-            20, 21, 22,  20, 22, 23   // Bottom
-        };
+        // Create Plane and Cube geometry
+        const MeshData planeMesh = primitives::makePlane();
+        const MeshData cubeMesh = primitives::makeCube();
+        
 
         // 实际上 glVertexAttribPointer, glEnableVertexAttribArray 属于VAO[如何解析]的部分
         // - VBO（Vertex Buffer Object）：存储顶点数据。
@@ -245,17 +183,21 @@ int main() {
 
         // 2. 配置VBO/EBO, 使用不可变存储
         //                  名称, 大小,             顶点数组指针, ...
-       glNamedBufferStorage(
+        glNamedBufferStorage(
             planeVBO,
-            sizeof(planeVertices),
-            planeVertices,
+            static_cast<GLsizeiptr>(
+                planeMesh.vertices.size() * sizeof(Vertex)
+            ),
+            planeMesh.vertices.data(),
             0
         );
 
         glNamedBufferStorage(
             planeEBO,
-            sizeof(planeIndices),
-            planeIndices,
+            static_cast<GLsizeiptr>(
+                planeMesh.indices.size() * sizeof(std::uint32_t)
+            ),
+            planeMesh.indices.data(),
             0
         );
         // 3. 设置VAO顶点缓冲绑定, 使用定义的辅助函数简化代码
@@ -268,13 +210,25 @@ int main() {
         glCreateBuffers(1, &cubeVBO);
         glCreateBuffers(1, &cubeEBO);
 
-        // Immutable buffer storage
+        // Cube
         glNamedBufferStorage(
-            cubeVBO, sizeof(cubeVertices), cubeVertices, 0
+            cubeVBO,
+            static_cast<GLsizeiptr>(
+                cubeMesh.vertices.size() * sizeof(Vertex)
+            ),
+            cubeMesh.vertices.data(),
+            0
         );
+
         glNamedBufferStorage(
-            cubeEBO, sizeof(cubeIndices), cubeIndices, 0
+            cubeEBO,
+            static_cast<GLsizeiptr>(
+                cubeMesh.indices.size() * sizeof(std::uint32_t)
+            ),
+            cubeMesh.indices.data(),
+            0
         );
+
 
         configureMeshVAO(cubeVAO, cubeVBO, cubeEBO);
 
@@ -496,7 +450,7 @@ int main() {
 
                 glDrawElements(
                     GL_TRIANGLES,
-                    6,
+                    static_cast<GLsizei>(cubeMesh.indices.size()),
                     GL_UNSIGNED_INT,
                     nullptr
                 );
@@ -546,7 +500,7 @@ int main() {
 
                 glDrawElements(
                     GL_TRIANGLES,
-                    36,
+                    static_cast<GLsizei>(cubeMesh.indices.size()),
                     GL_UNSIGNED_INT,
                     nullptr
                 );
@@ -570,7 +524,7 @@ int main() {
 
                 glDrawElements(
                     GL_TRIANGLES,
-                    36,
+                    static_cast<GLsizei>(cubeMesh.indices.size()),
                     GL_UNSIGNED_INT,
                     nullptr
                 );
