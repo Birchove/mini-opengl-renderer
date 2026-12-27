@@ -9,6 +9,8 @@
 #include <utility>
 
 Mesh::Mesh(MeshData data) {
+
+    // ---------------数据安全检查------
     if (data.vertices.empty() || data.indices.empty()) {
         throw std::invalid_argument("Mesh data cannot be empty.");
     }
@@ -32,11 +34,13 @@ Mesh::Mesh(MeshData data) {
         }
     }
 
+    // -----------------------------------------------
+
     indexCount_ = static_cast<GLsizei>(data.indices.size());
 
-    glCreateVertexArrays(1, &vao_);
-    glCreateBuffers(1, &vbo_);
-    glCreateBuffers(1, &ebo_);
+    glCreateVertexArrays(1, &vao_); // VAO, 如何处理顶点数据, 同时顶点数据存在哪里
+    glCreateBuffers(1, &vbo_);  // VBO, 存放Vertex数组的显存块
+    glCreateBuffers(1, &ebo_);  // EBO, 存放顶点索引的现存块
 
     if (vao_ == 0 || vbo_ == 0 || ebo_ == 0) {
         release();
@@ -51,13 +55,13 @@ Mesh::Mesh(MeshData data) {
     );
 
     glNamedBufferStorage(
-        ebo_,
-        static_cast<GLsizeiptr>(data.indices.size() * sizeof(std::uint32_t)),
-        data.indices.data(),
-        0
+        ebo_,       // buffer, 目标缓冲对象id
+        static_cast<GLsizeiptr>(data.indices.size() * sizeof(std::uint32_t)),   // 分配显存字节数
+        data.indices.data(),    // CPU数据的指针
+        0       // 存储标志位, 0代表不可变
     );
 
-    constexpr GLuint VERTEX_BINDING = 0;
+    constexpr GLuint VERTEX_BINDING = 0;    // VBO绑定在0号槽位
 
     glVertexArrayVertexBuffer(
         vao_,
@@ -89,6 +93,7 @@ Mesh::Mesh(MeshData data) {
             );
         };
 
+    // 0号槽位的不同location对应不同的属性, GLSL中对应取到
     configureAttribute(
         0, 3, static_cast<GLuint>(offsetof(Vertex, position))
     );
@@ -105,6 +110,9 @@ Mesh::Mesh(MeshData data) {
 Mesh::~Mesh() {
     release();
 }
+
+
+// Move Semantics
 
 Mesh::Mesh(Mesh&& other) noexcept
     : vao_(std::exchange(other.vao_, 0)),
@@ -144,6 +152,7 @@ void Mesh::release() noexcept {
     indexCount_ = 0;
 }
 
+// 绑定后, 绘制函数很简单
 void Mesh::draw() const noexcept {
     if (vao_ == 0 || indexCount_ == 0) {
         return;

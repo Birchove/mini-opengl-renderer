@@ -3,6 +3,7 @@
 #include "graphics/Vertex.hpp"
 #include "graphics/MeshData.hpp"
 #include "graphics/Mesh.hpp"
+#include "graphics/ShadowMap.hpp"
 
 #include "core/Transform.hpp"
 #include "core/Camera.hpp"
@@ -109,6 +110,7 @@ int main() {
         const std::filesystem::path shaderDir(SHADER_DIR);
         Shader shader(shaderDir / "basic.vert", shaderDir / "basic.frag");
         Shader lightShader(shaderDir / "light.vert",shaderDir / "light.frag");
+        Shader depthShader(shaderDir / "depth.vert", shaderDir / "depth.frag");
 
         // 加载 Texture
         const std::filesystem::path textureDir(TEXTURE_DIR);
@@ -118,6 +120,10 @@ int main() {
         // Create Plane and Cube geometry
         Mesh planeMesh(primitives::makePlane());
         Mesh cubeMesh(primitives::makeCube());
+
+        // 创建阴影贴图
+        // Create Shadow Map
+        ShadowMap shadowMap(2048, 2048);
 
         // Create obj (from imported)
         const std::filesystem::path modelDir(MODEL_DIR);
@@ -160,9 +166,15 @@ int main() {
         constexpr GLint LIGHT_QUADRATIC_LOCATION = 9;
         constexpr GLint LIGHT_INTENSITY_LOCATION = 10;
 
-        PointLight pointLight{};
+        // Direction Light
+        constexpr GLint DIRECTIONAL_LIGHT_DIRECTION_LOCATION = 16;
+        constexpr GLint DIRECTIONAL_LIGHT_COLOR_LOCATION = 17;
+        constexpr GLint DIRECTIONAL_LIGHT_INTENSITY_LOCATION = 18;
 
-        // Static light properties
+        PointLight pointLight{};
+        DirectionalLight directionalLight{};
+
+        // point light properties
         shader.setVec3(
             LIGHT_COLOR_LOCATION,
             pointLight.color
@@ -186,6 +198,58 @@ int main() {
         shader.setFloat(
             LIGHT_INTENSITY_LOCATION,
             pointLight.intensity
+        );
+
+        // Direction Light
+        shader.setVec3(
+            DIRECTIONAL_LIGHT_DIRECTION_LOCATION,
+            directionalLight.direction
+        );
+
+        shader.setVec3(
+            DIRECTIONAL_LIGHT_COLOR_LOCATION,
+            directionalLight.color
+        );
+
+        shader.setFloat(
+            DIRECTIONAL_LIGHT_INTENSITY_LOCATION,
+            directionalLight.intensity
+        );
+
+        // Light Space Matrix
+        constexpr GLint DEPTH_LIGHT_SPACE_MATRIX_LOCATION = 0;
+        constexpr GLint DEPTH_MODEL_MATRIX_LOCATION = 1;
+
+        constexpr GLint MAIN_LIGHT_SPACE_MATRIX_LOCATION = 19;
+
+        constexpr GLuint SHADOW_MAP_TEXTURE_UNIT = 1;
+
+        const glm::vec3 lightDirection =
+            glm::normalize(directionalLight.direction);
+
+        const glm::vec3 shadowTarget{0.0f, 0.0f, 0.0f};
+
+        // 将观察位置放在光线传播方向的反方向
+        const glm::mat4 lightView = glm::lookAt(
+            shadowTarget - lightDirection * 15.0f,
+            shadowTarget,
+            glm::vec3(0.0f, 1.0f, 0.0f)
+        );
+
+        // 正交投影：覆盖当前场景范围
+        const glm::mat4 lightProjection = glm::ortho(
+            -8.0f, 8.0f,
+            -8.0f, 8.0f,
+            1.0f, 30.0f
+        );
+
+        const glm::mat4 lightSpaceMatrix =
+            lightProjection * lightView;
+
+        // 方向光固定不变, 所以循环外设置即可
+        shader.setMat4(
+            MAIN_LIGHT_SPACE_MATRIX_LOCATION,
+            lightSpaceMatrix
         );
 
         // Model - Plane
@@ -257,6 +321,12 @@ int main() {
             // Gamma Correction Toggle (G)
             const bool gammaToggled = input.process(deltaTime);
 
+            // 阴影预渲染和主渲染必须使用同一帧的物体变换, 否则阴影会落后于物体的位置
+            cubeTransform.rotateLocal(
+                    deltaTime * 0.5f,
+                    glm::vec3(0.0f, 1.0f, 0.0f)
+                );
+
             if (gammaToggled) {
                 if (input.gammaCorrectionEnabled()) {
                     glEnable(GL_FRAMEBUFFER_SRGB);
@@ -280,9 +350,6 @@ int main() {
             lightTransform.setPosition(pointLight.position);
             lightShader.setMat4(2, camera.viewMatrix());
 
-            // render:
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);           // 清空color空间的缓存, 状态使用
-
             // 检查窗口变化(frame大小, fov大小), 应用projection变换
             const float currentFov = camera.fovDegrees();
             glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
@@ -302,10 +369,71 @@ int main() {
                     lastHeight = framebufferHeight;
                     lastFovDegrees = currentFov;
                 }
+            
+            // Shadow Pass
+            if (framebufferWidth > 0 && framebufferHeight > 0) {
 
-            shader.use();   // 使用shader
+                // 1. Bind Shadow Map
+                shadowMap.bindForWriting();
+
+                // 2. Set Shadow Map viewport
+                glViewport(
+                    0, 0,
+                    shadowMap.width(),
+                    shadowMap.height()
+                );
+
+                // 3. Clear depth buffer
+                // ShadowMap只有深度缓冲, 清除该深度缓冲
+                glClear(GL_DEPTH_BUFFER_BIT);
+
+                // 4. Use depth shader
+                depthShader.use();
+
+                depthShader.setMat4(
+                    DEPTH_LIGHT_SPACE_MATRIX_LOCATION,
+                    lightSpaceMatrix
+                );
+
+                // Draw Plane
+                depthShader.setMat4(
+                    DEPTH_MODEL_MATRIX_LOCATION,
+                    planeTransform.modelMatrix()
+                );
+                planeMesh.draw();
+
+                // Draw Cube
+                depthShader.setMat4(
+                    DEPTH_MODEL_MATRIX_LOCATION,
+                    cubeTransform.modelMatrix()
+                );
+                cubeMesh.draw();
+
+                // Draw Imported Model
+                depthShader.setMat4(
+                    DEPTH_MODEL_MATRIX_LOCATION,
+                    sampleTransform.modelMatrix()
+                );
+                sampleModel.draw();
+
+                // 5. Restore default framebuffer
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+                // 6. Restore window viewport
+                glViewport(
+                    0, 0,
+                    framebufferWidth,
+                    framebufferHeight
+                );
+            }
+
+            // 绑定shadow map
+            shadowMap.bindForSampling(SHADOW_MAP_TEXTURE_UNIT);
+
+            // 清除窗口自身的深度缓冲 + 颜色缓冲
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);    // 清空color空间的缓存, 状态使用
+
             // 因为同时用了lightshader, 所以需要在循环内use()
-
             shader.use();
 
             // Draw Plane
@@ -325,11 +453,6 @@ int main() {
 
             // Draw Cube
             {
-                cubeTransform.rotateLocal(
-                    deltaTime * 0.5f,
-                    glm::vec3(0.0f, 1.0f, 0.0f)
-                );
-
                 shader.setMat4(MODEL_LOCATION, cubeTransform.modelMatrix());
                 shader.setMat3(NORMAL_MATRIX_LOCATION, cubeTransform.normalMatrix());
 

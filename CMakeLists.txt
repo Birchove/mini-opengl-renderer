@@ -94,6 +94,7 @@ add_executable(${PROJECT_NAME}
     src/graphics/Shader.cpp
     src/graphics/Texture.cpp
     src/graphics/Mesh.cpp
+    src/graphics/ShadowMap.cpp
 
     src/scene/Primitives.cpp
     src/scene/Model.cpp

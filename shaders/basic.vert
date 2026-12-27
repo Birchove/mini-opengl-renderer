@@ -14,6 +14,8 @@ layout (location = 3) uniform mat4 uProjection;
 // 单独给出法线矩阵, 使得其在任何情况下都能正确变换
 layout (location = 4) uniform mat3 uNormalMatrix;
 
+// Shadow uniform
+layout(location = 19) uniform mat4 uLightSpaceMatrix;
 
 // 定义结构体同时声明一个实例
 // GLSL 里的 Interface Block（接口块）
@@ -23,6 +25,7 @@ out VS_OUT {
     vec3 worldPosition;
     vec3 worldNormal;
     vec2 texCoord;
+    vec4 lightSpacePosition;
 } vs_out;
 
 void main()
@@ -39,6 +42,10 @@ void main()
     vs_out.worldNormal = uNormalMatrix * aNormal;
     
     vs_out.texCoord = aTexCoord;
+
+    // World Space -> Light Clip Space
+    vs_out.lightSpacePosition =
+        uLightSpaceMatrix * worldPosition;
 
     // 增加Model Transformation
     // 此变量名完全不可修改, opengl隐式传递, 用于确认当前顶点应该映射到世界坐标的哪一个

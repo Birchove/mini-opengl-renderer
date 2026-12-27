@@ -6,6 +6,7 @@ in VS_OUT {
     vec3 worldPosition;
     vec3 worldNormal;
     vec2 texCoord;
+    vec4 lightSpacePosition;
 } fs_in;
 
 out vec4 FragColor;
@@ -24,6 +25,14 @@ struct PointLight { // 点光源, 注意顺序要和main中location对应
     float intensity;
 };
 
+struct DirectionalLight {
+    vec3 direction;
+    vec3 color;
+    float intensity;
+};
+
+layout(location = 16) uniform DirectionalLight uDirectionalLight;
+
 layout(location = 5) uniform PointLight uLight; // 占用 6 location
 layout(location = 11) uniform vec3 uViewPosition;
 
@@ -35,10 +44,71 @@ struct Material {
     float shininess;
 };
 
-layout(location = 12) uniform Material uMaterial;
+layout(location = 12) uniform Material uMaterial;   // 占用3location
 
 // 纹理贴图
 layout(binding = 0) uniform sampler2D uDiffuseMap;
+layout(binding = 1) uniform sampler2D uShadowMap;
+
+
+// PCF (Percentage-Closer Filtering，百分比渐近滤波)
+// Calculate shadow using 3x3 PCF
+// PCF 的核心思想非常简单：不要只采样当前像素对应的那 1 个深度值,
+// 而是同时采样它周围的一圈纹素. 例如 $3 \times 3$ 共 9 个，分别判断它们是否在阴影中，最后求一个平均值
+float calculateShadow(
+    vec4 lightSpacePosition,
+    vec3 normal,
+    vec3 lightDirection
+) {
+    // 1. 透视除法，并把坐标从 [-1, 1] 映射到纹理 UV 范围 [0, 1]
+    // Perspective divide: Clip Space -> NDC
+    vec3 projCoords =
+        lightSpacePosition.xyz / lightSpacePosition.w;
+
+    // NDC [-1, 1] -> Texture Coordinates [0, 1]
+    projCoords = projCoords * 0.5 + 0.5;
+
+    // Outside light frustum: no shadow
+    if (
+        projCoords.x < 0.0 || projCoords.x > 1.0 ||
+        projCoords.y < 0.0 || projCoords.y > 1.0 ||
+        projCoords.z < 0.0 || projCoords.z > 1.0
+    ) {
+        return 0.0;
+    }
+
+    // Slope-dependent bias
+    float bias = max(
+        0.005 * (1.0 - dot(normal, lightDirection)),
+        0.0005
+    );
+
+    // Shadow map texel size
+    vec2 texelSize =
+        1.0 / vec2(textureSize(uShadowMap, 0));
+
+    // 3x3 PCF
+    float shadow = 0.0;
+
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+
+            float closestDepth = texture(
+                uShadowMap,
+                projCoords.xy
+                    + vec2(x, y) * texelSize
+            ).r;
+
+            // 比较并记录邻域内比自身depth小的texture个数
+            shadow +=
+                (projCoords.z - bias > closestDepth)
+                ? 1.0
+                : 0.0;
+        }
+    }
+    // 求平均
+    return shadow / 9.0;
+}
 
 
 void main()
@@ -95,8 +165,50 @@ void main()
         + att.quadratic * lightDistance * lightDistance
     );
 
+    // Directional Light
+    vec3 directionalL = normalize(-uDirectionalLight.direction);
+
+    float directionalDiff = max(dot(N, directionalL), 0.0);
+    vec3 directionalH = normalize(directionalL + V);
+
+    float directionalSpec = 0.0;
+
+    if (directionalDiff > 0.0) {
+        directionalSpec = pow(
+            max(dot(N, directionalH), 0.0),
+            uMaterial.shininess
+        );
+    }
+
+    vec3 directionalRadiance =
+        uDirectionalLight.color * uDirectionalLight.intensity;
+
+    vec3 directionalDiffuse =
+        directionalDiff * directionalRadiance * albedo;
+
+    vec3 directionalSpecular =
+        uMaterial.specular * directionalSpec * directionalRadiance;
+
+    // ---------------- Shadow ----------------
+
+    float shadow = calculateShadow(
+        fs_in.lightSpacePosition,
+        N,
+        directionalL
+    );
+
+    // 阴影只衰减方向光的贡献, 环境光和点光源的阴影不对应这个贴图
+    // 同时计算较复杂, 此处没有计算除了方向光以外的阴影
+    vec3 directionalLighting =
+        (1.0 - shadow)
+        * (directionalDiffuse + directionalSpecular);
+
     // Final lighting
-    vec3 lighting = ambient + (diffuse + specular) * attenuation;
+    vec3 lighting =
+    ambient
+    + (diffuse + specular) * attenuation
+    + directionalLighting;
+    // 散射光无衰减
 
     FragColor = vec4(lighting, 1.0);
 }
