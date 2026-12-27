@@ -48,11 +48,13 @@ FetchContent_Declare(
 FetchContent_Declare(
     stb
     GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG master
-    GIT_SHALLOW TRUE
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
 )
 
 FetchContent_MakeAvailable(glfw glm glad stb)
+
+# GLAD 2 generates the OpenGL loader with the project uv venv.
+set(Python_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/.venv/Scripts/python.exe")
 
 glad_add_library(glad_gl_core_46 STATIC REPRODUCIBLE API gl:core=4.6)
 
@@ -60,8 +62,11 @@ find_package(OpenGL REQUIRED)
 
 add_executable(${PROJECT_NAME}
     src/main.cpp
-    src/Shader.cpp
-    src/Texture.cpp
+
+    src/app/InputController.cpp
+
+    src/graphics/Shader.cpp
+    src/graphics/Texture.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -72,6 +77,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${stb_SOURCE_DIR}
 )
 

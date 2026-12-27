@@ -1,7 +1,10 @@
-#include "Shader.hpp"
-#include "Texture.hpp"
-#include "Transform.hpp"
-#include "Camera.hpp"
+#include "graphics/Shader.hpp"
+#include "graphics/Texture.hpp"
+#include "core/Transform.hpp"
+#include "core/Camera.hpp"
+#include "app/InputController.hpp"
+#include "scene/Light.hpp"
+#include "scene/Material.hpp"
 
 #include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
 #include <GLFW/glfw3.h>     // GLFW: 窗口和输入管理器， FrameWork
@@ -20,33 +23,6 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     glViewport(0, 0, width, height);
 }
 
-// 处理键盘事件流
-void processInput(
-    GLFWwindow* window,
-    Camera& camera,
-    float deltaTime
-) {
-    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-        glfwSetWindowShouldClose(window, true);
-
-    glm::vec2 movement(0.0f);
-
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-        movement.y += 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-        movement.y -= 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-        movement.x += 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-        movement.x -= 1.0f;
-
-    camera.move(movement, deltaTime);
-}
-
-
 // 顶点数据
 struct Vertex {
     glm::vec3 position; // 顶点位置
@@ -54,128 +30,6 @@ struct Vertex {
     glm::vec2 uv;       // 映射到的纹理坐标
 };
 
-// 点光源数据
-// 衰减方程
-struct Attenuation {
-    float constant = 1.0f;
-    float linear = 0.09f;
-    float quadratic = 0.032f;
-};
-
-// 点光源
-struct PointLight {
-    glm::vec3 position{1.2f, 2.0f, 2.0f};
-    glm::vec3 color{1.0f, 1.0f, 1.0f};
-
-    Attenuation attenuation;    // 距离相关
-    float intensity = 1.0f;     // 光源本身的性质
-};
-
-// 材质参数
-struct Material {
-    glm::vec3 ambient {0.1f};
-    glm::vec3 diffuse {1.0f};
-    glm::vec3 specular {0.5f};
-    float shininess = 32.0f;
-};
-
-// 增加光源控制函数: 使用上下左右, pu, pd控制
-void processLightInput(
-    GLFWwindow* window,
-    PointLight& light,
-    float deltaTime
-) {
-    glm::vec3 movement(0.0f);
-    // Horizontal movement
-    if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
-        movement.x -= 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
-        movement.x += 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-        movement.z -= 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-        movement.z += 1.0f;
-
-    // Vertical movement
-    if (glfwGetKey(window, GLFW_KEY_PAGE_UP) == GLFW_PRESS)
-        movement.y += 1.0f;
-
-    if (glfwGetKey(window, GLFW_KEY_PAGE_DOWN) == GLFW_PRESS)
-        movement.y -= 1.0f;
-
-    // Normalize diagonal movement
-    if (glm::dot(movement, movement) > 1.0f)
-        movement = glm::normalize(movement);
-
-    constexpr float LIGHT_SPEED = 2.0f;
-
-    light.position += movement * LIGHT_SPEED * deltaTime;
-}
-
-
-
-// 鼠标输入状态
-struct CameraInputState {
-    Camera* camera = nullptr;
-
-    bool firstMouse = true; // 首次鼠标事件不能移动, 防止闪屏
-    double lastX = 0.0;
-    double lastY = 0.0;
-};
-
-
-// 鼠标光标移动事件处理
-void mouseCallback(GLFWwindow* window, double xpos, double ypos) {
-    // glfwGetWindowUserPointer(window)
-    // 输入: GLFW 窗口指针
-    // 输出: 与窗口关联的 void* 用户指针
-    // 作用: 获取之前保存的 CameraInputState
-    auto* state = static_cast<CameraInputState*>(
-        glfwGetWindowUserPointer(window)
-    );
-
-    if (state == nullptr || state->camera == nullptr)
-        return;
-
-    // 第一次只记录位置，避免突然跳转
-    if (state->firstMouse) {
-        state->lastX = xpos;
-        state->lastY = ypos;
-        state->firstMouse = false;
-        return;
-    }
-
-    const float xOffset =
-        static_cast<float>(xpos - state->lastX);
-
-    // GLFW 的窗口坐标 Y 轴向下，因此反转符号
-    const float yOffset =
-        static_cast<float>(state->lastY - ypos);
-
-    state->lastX = xpos;
-    state->lastY = ypos;
-
-    state->camera->processMouseMovement(xOffset, yOffset);
-}
-
-// 鼠标滚轮事件处理
-void scrollCallback(GLFWwindow* window, double xOffset, double yOffset) {
-    (void)xOffset;
-
-    auto* state = static_cast<CameraInputState*>(
-        glfwGetWindowUserPointer(window)
-    );
-
-    if (state == nullptr || state->camera == nullptr)
-        return;
-
-    state->camera->processMouseScroll(
-        static_cast<float>(yOffset)
-    );
-}
 
 // 全局的辅助VAO配置函数, 避免重复codes
 void configureMeshVAO(GLuint vao, GLuint vbo, GLuint ebo) {
@@ -523,24 +377,8 @@ int main() {
             glm::vec3(0.0f, 1.0f, 0.0f), // worldup
             45.0f                        // FOV
         );
-        CameraInputState cameraInput{&camera};
-        
-        // 作用: 将 CameraInputState 关联到窗口，供回调使用
-        glfwSetWindowUserPointer(window, &cameraInput);
 
-        // 输入: GLFW 窗口指针、鼠标位置回调函数
-        // 输出: 原先注册的回调函数
-        // 作用: 注册鼠标移动事件
-        glfwSetCursorPosCallback(window, mouseCallback);
-
-        // 作用: 注册鼠标滚轮事件
-        glfwSetScrollCallback(window, scrollCallback);
-
-        // glfwSetInputMode(window, mode, value)
-        // 输入: 窗口、输入模式、模式对应的值
-        // 输出: 无
-        // 作用: 隐藏并捕获鼠标光标
-        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        InputController input(window, camera, pointLight);
 
         // Projection
         constexpr GLint PROJECTION_LOCATION = 3;
@@ -558,12 +396,6 @@ int main() {
         //  FOV 缓存
         float lastFovDegrees = -1.0f;
 
-        // Gamma Correction
-        bool gammaCorrectionEnabled = true;
-
-        // 用于检测 G 键的按下边沿，避免长按时反复切换
-        bool gammaToggleKeyWasPressed = false;
-
         // 渲染循环, 保持窗口开启, 始终在绘制图像
         while (!glfwWindowShouldClose(window)) {
             const double currentFrame = glfwGetTime();
@@ -572,31 +404,21 @@ int main() {
             
             lastFrame = currentFrame;
 
-            // 输入: 检查键盘, 鼠标事件
-            processInput(window, camera, deltaTime);
-            processLightInput(window, pointLight, deltaTime);
-
             // Gamma Correction Toggle (G)
-            const bool gammaToggleKeyPressed =
-                glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS;
+            const bool gammaToggled = input.process(deltaTime);
 
-            if (gammaToggleKeyPressed && !gammaToggleKeyWasPressed) {
-                gammaCorrectionEnabled = !gammaCorrectionEnabled;
-
-                if (gammaCorrectionEnabled) {
+            if (gammaToggled) {
+                if (input.gammaCorrectionEnabled()) {
                     glEnable(GL_FRAMEBUFFER_SRGB);
                 } else {
                     glDisable(GL_FRAMEBUFFER_SRGB);
                 }
 
                 std::cout << "Gamma Correction: "
-                        << (gammaCorrectionEnabled ? "ON" : "OFF")
+                        << (input.gammaCorrectionEnabled() ? "ON" : "OFF")
                         << std::endl;
             }
 
-            gammaToggleKeyWasPressed = gammaToggleKeyPressed;
-
-            
             // 每帧更新 Camera Uniform
             shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
             shader.setVec3(VIEW_POSITION_LOCATION, camera.position());

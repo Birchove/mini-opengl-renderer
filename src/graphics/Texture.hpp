@@ -13,7 +13,7 @@ enum class TextureColorSpace {
 class Texture {
 public:
     
-    Texture (
+    explicit Texture (
         const std::filesystem::path& path,
         TextureColorSpace colorSpace,
         bool flipVertically = true
