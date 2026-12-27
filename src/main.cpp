@@ -1,12 +1,17 @@
 #include "graphics/Shader.hpp"
 #include "graphics/Texture.hpp"
-#include "core/Transform.hpp"
-#include "core/Camera.hpp"
-#include "app/InputController.hpp"
-#include "scene/Light.hpp"
-#include "scene/Material.hpp"
 #include "graphics/Vertex.hpp"
 #include "graphics/MeshData.hpp"
+#include "graphics/Mesh.hpp"
+
+#include "core/Transform.hpp"
+#include "core/Camera.hpp"
+
+#include "app/InputController.hpp"
+
+#include "scene/Light.hpp"
+#include "scene/Material.hpp"
+#include "scene/Model.hpp"
 #include "scene/Primitives.hpp"
 
 #include <glad/gl.h>        // GLAD: opengl 函数加载器，管理opengl的指针
@@ -26,59 +31,6 @@ void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     (void)window;  // 消除 MSVC /W4 未使用参数警告
     glViewport(0, 0, width, height);
 }
-
-
-// 全局的辅助VAO配置函数, 避免重复codes
-void configureMeshVAO(GLuint vao, GLuint vbo, GLuint ebo) {
-    constexpr GLuint VERTEX_BINDING = 0;
-
-    glVertexArrayVertexBuffer(
-        vao,
-        VERTEX_BINDING,
-        vbo,
-        0,
-        static_cast<GLsizei>(sizeof(Vertex))
-    );
-
-    // ebo 直接绑定就行
-    glVertexArrayElementBuffer(vao, ebo);
-
-    // 统一配置参数: 匿名函数封装
-    const auto configureAttribute = [vao] (GLuint location, GLuint componentCount, GLuint offset) {
-        glEnableVertexArrayAttrib(vao, location);
-
-        glVertexArrayAttribFormat(
-            vao,
-            location,
-            componentCount,
-            GL_FLOAT,
-            GL_FALSE,
-            offset
-        );
-
-        glVertexArrayAttribBinding(
-            vao,
-            location,
-            VERTEX_BINDING
-        );
-
-    };
-
-    // 分别配置顶点的位置, 法线, uv
-    configureAttribute(
-        0, 3, static_cast<GLuint>(offsetof(Vertex, position))
-    );
-
-    configureAttribute(
-        1, 3, static_cast<GLuint>(offsetof(Vertex, normal))
-    );
-
-    configureAttribute(
-        2, 2, static_cast<GLuint>(offsetof(Vertex, uv))
-    );
-}
-
-
 
 
 int main() {
@@ -164,73 +116,17 @@ int main() {
         Texture mioTexture(textureDir / "mio11.png", TextureColorSpace::SRGB);   // channels == 4
 
         // Create Plane and Cube geometry
-        const MeshData planeMesh = primitives::makePlane();
-        const MeshData cubeMesh = primitives::makeCube();
-        
+        Mesh planeMesh(primitives::makePlane());
+        Mesh cubeMesh(primitives::makeCube());
 
-        // 实际上 glVertexAttribPointer, glEnableVertexAttribArray 属于VAO[如何解析]的部分
-        // - VBO（Vertex Buffer Object）：存储顶点数据。
-        // - VAO（Vertex Array Object）：记录如何解析这些顶点数据，以及使用哪些 VBO。
+        // Create obj (from imported)
+        const std::filesystem::path modelDir(MODEL_DIR);
 
-        GLuint planeVAO = 0;
-        GLuint planeVBO = 0;
-        GLuint planeEBO = 0;
+        Model sampleModel(modelDir / "sample.obj");
 
-        // 1. 使用现代DSA(Direct State Access)创建对象并给予默认状态.
-        glCreateVertexArrays(1, &planeVAO);
-        glCreateBuffers(1, &planeVBO);
-        glCreateBuffers(1, &planeEBO);
-
-        // 2. 配置VBO/EBO, 使用不可变存储
-        //                  名称, 大小,             顶点数组指针, ...
-        glNamedBufferStorage(
-            planeVBO,
-            static_cast<GLsizeiptr>(
-                planeMesh.vertices.size() * sizeof(Vertex)
-            ),
-            planeMesh.vertices.data(),
-            0
-        );
-
-        glNamedBufferStorage(
-            planeEBO,
-            static_cast<GLsizeiptr>(
-                planeMesh.indices.size() * sizeof(std::uint32_t)
-            ),
-            planeMesh.indices.data(),
-            0
-        );
-        // 3. 设置VAO顶点缓冲绑定, 使用定义的辅助函数简化代码
-        configureMeshVAO(planeVAO, planeVBO, planeEBO);
-
-
-        GLuint cubeVAO, cubeVBO, cubeEBO;
-
-        glCreateVertexArrays(1, &cubeVAO);
-        glCreateBuffers(1, &cubeVBO);
-        glCreateBuffers(1, &cubeEBO);
-
-        // Cube
-        glNamedBufferStorage(
-            cubeVBO,
-            static_cast<GLsizeiptr>(
-                cubeMesh.vertices.size() * sizeof(Vertex)
-            ),
-            cubeMesh.vertices.data(),
-            0
-        );
-
-        glNamedBufferStorage(
-            cubeEBO,
-            static_cast<GLsizeiptr>(
-                cubeMesh.indices.size() * sizeof(std::uint32_t)
-            ),
-            cubeMesh.indices.data(),
-            0
-        );
-
-
-        configureMeshVAO(cubeVAO, cubeVBO, cubeEBO);
+        Transform sampleTransform;
+        sampleTransform.setPosition({1.5f, -0.5f, 0.0f});
+        sampleTransform.setScale({0.8f, 0.8f, 0.8f});
 
         // Rendering: 清空颜色缓存
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);   // 清空后填充的颜色, 状态设置, 可以在循环外
@@ -410,50 +306,21 @@ int main() {
             shader.use();   // 使用shader
             // 因为同时用了lightshader, 所以需要在循环内use()
 
+            shader.use();
+
             // Draw Plane
             {
-                // model 本身绘制
-                const glm::mat4 model = planeTransform.modelMatrix();
+                shader.setMat4(MODEL_LOCATION, planeTransform.modelMatrix());
+                shader.setMat3(NORMAL_MATRIX_LOCATION, planeTransform.normalMatrix());
 
-                const glm::mat3 normalMatrix = planeTransform.normalMatrix();
-
-                shader.setMat4(MODEL_LOCATION, model);
-                shader.setMat3(NORMAL_MATRIX_LOCATION, normalMatrix);
-
-                // 材质/纹理 的绘制
-                // Bind Diffuse Map
                 mioTexture.bind(0);
 
-                // Apply Material
-                shader.setVec3(
-                    MATERIAL_AMBIENT_LOCATION,
-                    planeMaterial.ambient
-                );
+                shader.setVec3(MATERIAL_AMBIENT_LOCATION, planeMaterial.ambient);
+                shader.setVec3(MATERIAL_DIFFUSE_LOCATION, planeMaterial.diffuse);
+                shader.setVec3(MATERIAL_SPECULAR_LOCATION, planeMaterial.specular);
+                shader.setFloat(MATERIAL_SHININESS_LOCATION, planeMaterial.shininess);
 
-                shader.setVec3(
-                    MATERIAL_DIFFUSE_LOCATION,
-                    planeMaterial.diffuse
-                );
-
-                shader.setVec3(
-                    MATERIAL_SPECULAR_LOCATION,
-                    planeMaterial.specular
-                );
-
-                shader.setFloat(
-                    MATERIAL_SHININESS_LOCATION,
-                    planeMaterial.shininess
-                );
-
-                // 完成绑定
-                glBindVertexArray(planeVAO);
-
-                glDrawElements(
-                    GL_TRIANGLES,
-                    static_cast<GLsizei>(cubeMesh.indices.size()),
-                    GL_UNSIGNED_INT,
-                    nullptr
-                );
+                planeMesh.draw();
             }
 
             // Draw Cube
@@ -463,95 +330,47 @@ int main() {
                     glm::vec3(0.0f, 1.0f, 0.0f)
                 );
 
-                const glm::mat4 model = cubeTransform.modelMatrix();
+                shader.setMat4(MODEL_LOCATION, cubeTransform.modelMatrix());
+                shader.setMat3(NORMAL_MATRIX_LOCATION, cubeTransform.normalMatrix());
 
-                const glm::mat3 normalMatrix = cubeTransform.normalMatrix();
-
-                shader.setMat4(MODEL_LOCATION, model);
-                shader.setMat3(NORMAL_MATRIX_LOCATION, normalMatrix);
-
-                // 材质/纹理 绑定
-                // Bind Diffuse Map
                 catTexture.bind(0);
 
-                // Apply Material
-                shader.setVec3(
-                    MATERIAL_AMBIENT_LOCATION,
-                    cubeMaterial.ambient
-                );
+                shader.setVec3(MATERIAL_AMBIENT_LOCATION, cubeMaterial.ambient);
+                shader.setVec3(MATERIAL_DIFFUSE_LOCATION, cubeMaterial.diffuse);
+                shader.setVec3(MATERIAL_SPECULAR_LOCATION, cubeMaterial.specular);
+                shader.setFloat(MATERIAL_SHININESS_LOCATION, cubeMaterial.shininess);
 
-                shader.setVec3(
-                    MATERIAL_DIFFUSE_LOCATION,
-                    cubeMaterial.diffuse
-                );
+                cubeMesh.draw();
+            }
 
-                shader.setVec3(
-                    MATERIAL_SPECULAR_LOCATION,
-                    cubeMaterial.specular
-                );
+            // Draw Imported Model
+            {
+                shader.setMat4(MODEL_LOCATION, sampleTransform.modelMatrix());
+                shader.setMat3(NORMAL_MATRIX_LOCATION, sampleTransform.normalMatrix());
 
-                shader.setFloat(
-                    MATERIAL_SHININESS_LOCATION,
-                    cubeMaterial.shininess
-                );
+                catTexture.bind(0);
 
-                // 完成绑定
-                glBindVertexArray(cubeVAO);
+                shader.setVec3(MATERIAL_AMBIENT_LOCATION, cubeMaterial.ambient);
+                shader.setVec3(MATERIAL_DIFFUSE_LOCATION, cubeMaterial.diffuse);
+                shader.setVec3(MATERIAL_SPECULAR_LOCATION, cubeMaterial.specular);
+                shader.setFloat(MATERIAL_SHININESS_LOCATION, cubeMaterial.shininess);
 
-                glDrawElements(
-                    GL_TRIANGLES,
-                    static_cast<GLsizei>(cubeMesh.indices.size()),
-                    GL_UNSIGNED_INT,
-                    nullptr
-                );
+                sampleModel.draw();
             }
 
             // Draw Light Source
             {
-                lightShader.setMat4(
-                    1,
-                    lightTransform.modelMatrix()
-                );
-
-                lightShader.setVec3(
-                    4,
-                    pointLight.color
-                );
-
+                lightShader.setMat4(1, lightTransform.modelMatrix());
+                lightShader.setVec3(4, pointLight.color);
                 lightShader.use();
 
-                glBindVertexArray(cubeVAO);
-
-                glDrawElements(
-                    GL_TRIANGLES,
-                    static_cast<GLsizei>(cubeMesh.indices.size()),
-                    GL_UNSIGNED_INT,
-                    nullptr
-                );
+                cubeMesh.draw();
             }
             
             glfwSwapBuffers(window);    // double buffer[双缓冲绘图], 使得整个图像可以瞬间被显示.
                                         // 前缓冲在屏幕展示, 后缓冲计算下一个屏幕图像, 交换后完成更新
             glfwPollEvents();       // 检查事件并更新
         }
-        
-        // [首次出现] glDeleteVertexArrays(n, arrays)
-        // 输入: n - 待删除的 VAO 数量; arrays - 存放 VAO ID 的数组指针
-        // 输出: 无
-        // 作用: 释放 GPU 上的顶点数组对象
-        glDeleteVertexArrays(1, &planeVAO);
-
-        // [首次出现] glDeleteBuffers(n, buffers)
-        // 输入: n - 待删除的缓冲对象数量; buffers - 存放缓冲 ID 的数组指针
-        // 输出: 无
-        // 作用: 释放 GPU 上的 VBO / EBO 缓冲对象
-        glDeleteBuffers(1, &planeVBO);
-        glDeleteBuffers(1, &planeEBO);
-
-        // 释放Cube资源
-        glDeleteVertexArrays(1, &cubeVAO);
-        glDeleteBuffers(1, &cubeVBO);
-        glDeleteBuffers(1, &cubeEBO);
 
     } catch (const std::exception& e) {
         // [首次出现] std::exception::what()

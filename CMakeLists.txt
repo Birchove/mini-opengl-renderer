@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.22)
 project(mini-opengl-renderer LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -53,6 +53,32 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(glfw glm glad stb)
 
+# Assimp: import static 3D model geometry.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
+set(ASSIMP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ASSIMP_TOOLS OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
+set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
+set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+
+set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
+
+# Only enable the model formats used by this project.
+set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_OBJ_IMPORTER ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_FBX_IMPORTER ON CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_GLTF_IMPORTER ON CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    assimp
+    GIT_REPOSITORY https://github.com/assimp/assimp.git
+    GIT_TAG v6.0.6
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(assimp)
+
 # GLAD 2 generates the OpenGL loader with the project uv venv.
 set(Python_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/.venv/Scripts/python.exe")
 
@@ -67,8 +93,10 @@ add_executable(${PROJECT_NAME}
 
     src/graphics/Shader.cpp
     src/graphics/Texture.cpp
+    src/graphics/Mesh.cpp
 
     src/scene/Primitives.cpp
+    src/scene/Model.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -76,6 +104,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     glad_gl_core_46
     glm::glm
     OpenGL::GL
+    assimp::assimp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
@@ -86,6 +115,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
     TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/textures"
+    MODEL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/models"
 )
 
 if(MSVC)
