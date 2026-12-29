@@ -23,7 +23,14 @@ GPU 资源管理、渲染流程与性能分析。
 
 ## 效果预览
 
-> 待补充：Windows 实机运行截图 / GIF 及 RenderDoc 抓帧截图（建议放在 `docs/` 下）。
+开启Gamma矫正后:
+![](images/image.png)
+
+关闭Gamma矫正时:
+![](images/image-1.png)
+
+renderdoc捕捉frame后的绘制过程:
+<video src="https://raw.githubusercontent.com/Birchove/mini-opengl-renderer/main/images/renderdoc.mp4" controls width="100%"></video>
 
 ## 技术栈
 
@@ -129,4 +136,3 @@ uv pip install jinja2
 - Incremental development.
 - Avoid unnecessary abstractions and dependencies.
 
-> 注：RenderDoc 抓帧文件（`*.rdc`）体积较大，已加入 `.gitignore`，不再提交至 Git 仓库。
