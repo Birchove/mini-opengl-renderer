@@ -4,6 +4,7 @@
 #include "graphics/MeshData.hpp"
 #include "graphics/Mesh.hpp"
 #include "graphics/ShadowMap.hpp"
+#include "graphics/GpuProfiler.hpp"
 
 #include "core/Transform.hpp"
 #include "core/Camera.hpp"
@@ -25,6 +26,8 @@
 #include <iostream>
 #include <cstddef>
 #include <algorithm>
+#include <iomanip>
+#include <chrono>
 #include <cstdint>
 
 // 调整window大小时, 视口大小应同步改变.
@@ -124,6 +127,9 @@ int main() {
         // 创建阴影贴图
         // Create Shadow Map
         ShadowMap shadowMap(2048, 2048);
+
+        // 创建gpu计时对象
+        GpuProfiler gpuProfiler;
 
         // Create obj (from imported)
         const std::filesystem::path modelDir(MODEL_DIR);
@@ -307,6 +313,16 @@ int main() {
         // 上一帧的时间, 配合计算实际移动距离
         double lastFrame = glfwGetTime();
 
+        // Profiling statistics, 包含:fps, cpu工作耗时, gpu工作耗时
+        using ProfileClock = std::chrono::steady_clock;
+
+        auto profileWindowStart = ProfileClock::now();
+
+        double cpuSubmitTimeSumMs = 0.0;
+        std::uint64_t cpuSubmitSampleCount = 0;
+        std::uint64_t frameCount = 0;
+
+
         //  FOV 缓存
         float lastFovDegrees = -1.0f;
 
@@ -370,6 +386,11 @@ int main() {
                     lastFovDegrees = currentFov;
                 }
             
+            // cpu开始计时
+            const auto cpuSubmitStart = ProfileClock::now();
+            // gpu开始计时
+            gpuProfiler.beginFrame();
+
             // Shadow Pass
             if (framebufferWidth > 0 && framebufferHeight > 0) {
 
@@ -489,7 +510,74 @@ int main() {
 
                 cubeMesh.draw();
             }
+
+            // gpu结束计时
+            gpuProfiler.endFrame();
+
+            // End CPU render submission timing
+            const auto cpuSubmitEnd = ProfileClock::now();
+
+            const double cpuSubmitTimeMs =
+                std::chrono::duration<double, std::milli>(
+                    cpuSubmitEnd - cpuSubmitStart
+                ).count();
+
+            cpuSubmitTimeSumMs += cpuSubmitTimeMs;
+            ++cpuSubmitSampleCount;
+
+            // 检查是否有已经完成的测量结果
+            gpuProfiler.poll();
+
+            // 输出统计结果
+            // Count rendered frames
+            ++frameCount;
+
+            // Report profiling statistics once per second
+            const auto reportNow = ProfileClock::now();
+
+            const double reportElapsedSeconds =
+                std::chrono::duration<double>(
+                    reportNow - profileWindowStart
+                ).count();
+
+            if (reportElapsedSeconds >= 1.0) {
+
+                const double fps =
+                    static_cast<double>(frameCount)
+                    / reportElapsedSeconds;
+
+                const double averageCpuSubmitMs =
+                    cpuSubmitTimeSumMs
+                    / static_cast<double>(cpuSubmitSampleCount);
+
+                std::cout
+                    << std::fixed << std::setprecision(2)
+                    << "FPS: " << fps
+                    << " | CPU Render Submit: "
+                    << averageCpuSubmitMs << " ms"
+                    << " | GPU Execution (latest): ";
+
+                if (gpuProfiler.hasResult()) {
+                    std::cout
+                        << std::setprecision(3)
+                        << gpuProfiler.latestGpuTimeMs()
+                        << " ms";
+                } else {
+                    std::cout << "N/A";
+                }
+
+                std::cout << std::endl;
+
+                // Reset statistics for the next interval
+                cpuSubmitTimeSumMs = 0.0;
+                cpuSubmitSampleCount = 0;
+                frameCount = 0;
+
+                profileWindowStart = reportNow;
+            }
             
+            
+            // 更新画面
             glfwSwapBuffers(window);    // double buffer[双缓冲绘图], 使得整个图像可以瞬间被显示.
                                         // 前缓冲在屏幕展示, 后缓冲计算下一个屏幕图像, 交换后完成更新
             glfwPollEvents();       // 检查事件并更新
