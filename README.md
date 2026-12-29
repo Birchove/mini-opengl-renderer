@@ -30,7 +30,12 @@ GPU 资源管理、渲染流程与性能分析。
 ![](images/image-1.png)
 
 renderdoc捕捉frame后的绘制过程:
-<video src="https://raw.githubusercontent.com/Birchove/mini-opengl-renderer/main/images/renderdoc.mp4" controls width="100%"></video>
+
+
+https://github.com/user-attachments/assets/64e29720-3fb4-4134-b712-5c61e5ba603d
+
+
+
 
 ## 技术栈
 
