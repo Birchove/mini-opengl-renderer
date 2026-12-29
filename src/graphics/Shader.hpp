@@ -5,7 +5,6 @@
 
 #include <filesystem>
 #include <string>
-#include <string_view>
 
 class Shader {
   public:
@@ -28,26 +27,19 @@ class Shader {
     Shader& operator=(Shader&& other) noexcept;
 
     // 在 OpenGL 当前 context 中激活本程序
-    void use() const;
+    void use() const noexcept;
 
     // 不应丢弃返回值   返回程序ID, 如果为0说明空对象
     [[nodiscard]] GLuint id() const noexcept {return programId_; };
 
-    // 向着色器中指定名称的 bool 型 uniform 变量传值
-    // name 为 GLSL 中的 uniform 变量的 变量名
-    // 末尾const: 不修改当前 instance 的状态
-    void setBool(std::string_view name, bool value) const;
-    
-    void setInt(std::string_view name, int value) const;
+    // 统一使用 OpenGL 4.6 DSA glProgramUniform*，无需预先绑定程序或进行字符串查找
+    void setBool(GLint location, bool value) const noexcept;
+    void setInt(GLint location, int value) const noexcept;
+    void setFloat(GLint location, float value) const noexcept;
 
-    void setFloat(std::string_view name, float value) const;
-
-    // 增加重载: 直接通过location指定对应值
-    void setFloat(GLint location, float value) const;
- 
-    void setMat4(GLint location, const glm::mat4& value) const;
-    void setMat3(GLint location, const glm::mat3& value) const;
-    void setVec3(GLint location, const glm::vec3& value) const;
+    void setMat4(GLint location, const glm::mat4& value) const noexcept;
+    void setMat3(GLint location, const glm::mat3& value) const noexcept;
+    void setVec3(GLint location, const glm::vec3& value) const noexcept;
 
   private:
     // GL unsigned int

@@ -20,9 +20,9 @@ Texture::Texture(
     TextureColorSpace colorSpace,
     bool flipVertically
 ) {
-    // 非零(1/true)时在加载时垂直翻转图像
-    // 自动适配 OpenGL 纹理坐标原点在左下角（大多数图片文件原点在左上角）
-    stbi_set_flip_vertically_on_load(flipVertically ? 1 : 0);
+    // 非零(1/true)时在加载时垂直翻转图像，适配 OpenGL 纹理坐标原点在左下角
+    // 使用线程局部版本，避免修改进程全局状态
+    stbi_set_flip_vertically_on_load_thread(flipVertically ? 1 : 0);
 
     int width = 0, height = 0, channels = 0;
 
@@ -82,6 +82,18 @@ Texture::Texture(
 
     // DSA 创建纹理
     glCreateTextures(GL_TEXTURE_2D, 1, &textureId_);
+    if (textureId_ == 0) {
+        stbi_image_free(data);
+        throw std::runtime_error("ERROR::TEXTURE::CREATE_FAILED: " + pathStr);
+    }
+
+    const std::string textureLabel = "Texture: " + path.filename().string();
+    glObjectLabel(
+        GL_TEXTURE,
+        textureId_,
+        static_cast<GLsizei>(textureLabel.size()),
+        textureLabel.c_str()
+    );
 
     // 根据最大边长计算mipmap层数, 即 bit 位数
     const GLsizei miplevels = static_cast<GLsizei>(
@@ -99,6 +111,15 @@ Texture::Texture(
 
     glTextureParameteri(textureId_, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTextureParameteri(textureId_, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    // 启用各向异性过滤（OpenGL 4.6 Core），缓解斜视角下的纹理摩尔纹与闪烁
+    GLfloat maxAnisotropy = 1.0f;
+    glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &maxAnisotropy);
+    glTextureParameterf(
+        textureId_,
+        GL_TEXTURE_MAX_ANISOTROPY,
+        std::clamp(maxAnisotropy, 1.0f, 16.0f)
+    );
 
     GLint previousAlignment = 4;    // 存储最初的像素解包状态
     glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousAlignment);     // 查询到当前的像素解包状态

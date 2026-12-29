@@ -37,6 +37,16 @@ Shader::Shader(const std::filesystem::path& vertexPath,
         // 作用: 将已附加的顶点/片元着色器链接成一个可执行的 GPU 渲染管线程序
         glLinkProgram(programId_);
         checkLinkErrors(programId_);
+
+        const std::string programLabel =
+            "Shader: " + vertexPath.filename().string() +
+            " + " + fragmentPath.filename().string();
+        glObjectLabel(
+            GL_PROGRAM,
+            programId_,
+            static_cast<GLsizei>(programLabel.size()),
+            programLabel.c_str()
+        );
     } catch(...) {
         // 哪个初始化成功了, 就把哪个释放掉
         if (vertexShader != 0) {
@@ -86,54 +96,24 @@ Shader& Shader::operator=(Shader&& other) noexcept {
     return *this;
 }
 
-void Shader::use() const {
+void Shader::use() const noexcept {
     // 作用: 激活指定的着色器程序，后续绘制命令将使用该程序
     glUseProgram(programId_);
 }
 
-void Shader::setBool(std::string_view name, bool value) const {
-
-    const std::string key(name);
-    // std::string(std::string_view) 构造重载
-    // 输入: name - 只读字符串视图（不保证以 '\0' 结尾）
-    // 输出: 拥有独立内存且保证以 '\0' 结尾的 std::string
-    // 作用: 将 string_view 转换为 C 风格 API 可安全读取的空终止字符串
-
-
-    // 输入: location - uniform 位置索引; v0 - 待写入的 GLint 值
-    // 作用: 向当前激活的着色器程序中指定位置写入一个整型（或布尔型）uniform 值
-    glUniform1i(glGetUniformLocation(programId_, key.c_str()), value);
-
-    // glGetUniformLocation(program, name)
-    // 输入: program - 着色器程序 ID; name - uniform 变量名（C 字符串）
-    // 输出: GLint 位置索引（变量不存在或被编译器优化掉时返回 -1）
-    // 作用: 查询指定 uniform 变量在着色器程序中的索引位置
-
-    // key.c_str()
-    // 输入: 无
-    // 输出: const char*（指向以 '\0' 结尾的内部字符数组）
-    // 作用: 获取供 C API（OpenGL）使用的字符串指针
+void Shader::setBool(GLint location, bool value) const noexcept {
+    glProgramUniform1i(programId_, location, value ? GL_TRUE : GL_FALSE);
 }
 
-void Shader::setInt(std::string_view name, int value) const {
-    const std::string key(name);
-    glUniform1i(glGetUniformLocation(programId_, key.c_str()), value);
+void Shader::setInt(GLint location, int value) const noexcept {
+    glProgramUniform1i(programId_, location, value);
 }
 
-void Shader::setFloat(std::string_view name, float value) const {
-    const std::string key(name);
-
-    // glUniform1f(location, v0)
-    // 输入: location - uniform 位置索引; v0 - 待写入的 GLfloat 值
-    // 作用: 向当前激活的着色器程序中指定位置写入一个单精度浮点 uniform 值
-    glUniform1f(glGetUniformLocation(programId_, key.c_str()), value);
-}
-
-void Shader::setFloat(GLint location, float value) const {
+void Shader::setFloat(GLint location, float value) const noexcept {
     glProgramUniform1f(programId_, location, value);
 }
 
-void Shader::setMat4(GLint location, const glm::mat4& value) const {
+void Shader::setMat4(GLint location, const glm::mat4& value) const noexcept {
     glProgramUniformMatrix4fv(
         programId_, //   program - Shader Program ID
         location,   //   location - uniform 位置
@@ -143,7 +123,7 @@ void Shader::setMat4(GLint location, const glm::mat4& value) const {
     );
 }
 
-void Shader::setMat3(GLint location, const glm::mat3& value) const {
+void Shader::setMat3(GLint location, const glm::mat3& value) const noexcept {
     glProgramUniformMatrix3fv(
         programId_,
         location,
@@ -153,7 +133,7 @@ void Shader::setMat3(GLint location, const glm::mat3& value) const {
     );
 }
 
-void Shader::setVec3(GLint location, const glm::vec3& value) const {
+void Shader::setVec3(GLint location, const glm::vec3& value) const noexcept {
     glProgramUniform3fv(
         programId_,
         location,
@@ -217,12 +197,13 @@ GLuint Shader::compileShader(GLenum type, const std::string& source, const std::
         GLint logLength = 0;
         glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &logLength);
 
-        // 预分配内存: 长度为 count、内容全为 ch 的 std::string
-        std::string infoLog(static_cast<std::size_t>(logLength), '\0');
-
-        // 输入: shader - 着色器 ID; maxLength - 缓冲区最大容量; 
-        // length - 接收实际写入长度(可为 nullptr); infoLog - 接收日志文本的缓冲区
-        glGetShaderInfoLog(shader, logLength, nullptr, infoLog.data());
+        std::string infoLog;
+        // 仅在驱动返回有效日志长度时分配，避免负值或空日志问题
+        if (logLength > 0) {
+            infoLog.resize(static_cast<std::size_t>(logLength));
+            // 读取着色器编译日志（length 传 nullptr 表示忽略实际写入长度）
+            glGetShaderInfoLog(shader, logLength, nullptr, infoLog.data());
+        }
 
         glDeleteShader(shader);
 
@@ -246,9 +227,13 @@ void Shader::checkLinkErrors(GLuint program) {
     if (!success) {
         GLint logLength = 0;
         glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength);
-        std::string infoLog(static_cast<std::size_t>(logLength), '\0');
 
-        glGetProgramInfoLog(program, logLength, nullptr, infoLog.data());
+        std::string infoLog;
+        // 仅在驱动返回有效日志长度时分配
+        if (logLength > 0) {
+            infoLog.resize(static_cast<std::size_t>(logLength));
+            glGetProgramInfoLog(program, logLength, nullptr, infoLog.data());
+        }
 
         // glDeleteProgram(program); 将资源清理统一放到constructor中处理
         std::cerr << "ERROR::SHADER::PROGRAM_LINK_FAILED\n" << infoLog << std::endl;

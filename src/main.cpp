@@ -29,16 +29,101 @@
 #include <iomanip>
 #include <chrono>
 #include <cstdint>
+#include <system_error>
 #include <vector>
+
+// 集中管理各 Shader 的 uniform location（需与 shaders/ 中的 layout(location) 保持一致）
+namespace ShaderLocations {
+
+namespace Main {
+// Transform
+constexpr GLint MODEL = 1;
+constexpr GLint VIEW = 2;
+constexpr GLint PROJECTION = 3;
+constexpr GLint NORMAL_MATRIX = 4;
+
+// Point Light
+constexpr GLint LIGHT_POSITION = 5;
+constexpr GLint LIGHT_COLOR = 6;
+constexpr GLint LIGHT_CONSTANT = 7;
+constexpr GLint LIGHT_LINEAR = 8;
+constexpr GLint LIGHT_QUADRATIC = 9;
+constexpr GLint LIGHT_INTENSITY = 10;
+
+// Camera
+constexpr GLint VIEW_POSITION = 11;
+
+// Material
+constexpr GLint MATERIAL_AMBIENT = 12;
+constexpr GLint MATERIAL_DIFFUSE = 13;
+constexpr GLint MATERIAL_SPECULAR = 14;
+constexpr GLint MATERIAL_SHININESS = 15;
+
+// Directional Light
+constexpr GLint DIRECTIONAL_LIGHT_DIRECTION = 16;
+constexpr GLint DIRECTIONAL_LIGHT_COLOR = 17;
+constexpr GLint DIRECTIONAL_LIGHT_INTENSITY = 18;
+
+// Shadow / Instancing
+constexpr GLint LIGHT_SPACE_MATRIX = 19;
+constexpr GLint USE_INSTANCING = 20;
+} // namespace Main
+
+namespace Depth {
+constexpr GLint LIGHT_SPACE_MATRIX = 0;
+constexpr GLint MODEL = 1;
+constexpr GLint USE_INSTANCING = 2;
+} // namespace Depth
+
+namespace Light {
+constexpr GLint MODEL = 1;
+constexpr GLint VIEW = 2;
+constexpr GLint PROJECTION = 3;
+constexpr GLint COLOR = 4;
+} // namespace Light
+
+} // namespace ShaderLocations
+
+namespace TextureUnits {
+constexpr GLuint DIFFUSE = 0;
+constexpr GLuint SHADOW_MAP = 1;
+} // namespace TextureUnits
+
+// 优先从可执行文件同级目录定位运行时资源（配合 CMake POST_BUILD 拷贝），找不到时回退到当前工作目录
+std::filesystem::path resolveResourceDir(
+    const std::filesystem::path& executableDir,
+    const char* relativeDir
+) {
+    std::error_code ec;
+    const std::filesystem::path nextToExecutable = executableDir / relativeDir;
+    if (!executableDir.empty() && std::filesystem::exists(nextToExecutable, ec)) {
+        return nextToExecutable;
+    }
+
+    return std::filesystem::path(relativeDir);
+}
 
 // 调整window大小时, 视口大小应同步改变.
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
     (void)window;  // 消除 MSVC /W4 未使用参数警告
+    // 窗口最小化时宽高可能为 0，跳过无效 glViewport
+    if (width <= 0 || height <= 0) {
+        return;
+    }
     glViewport(0, 0, width, height);
 }
 
 
-int main() {
+int main(int argc, char* argv[]) {
+    std::filesystem::path executableDir;
+    if (argc > 0 && argv != nullptr && argv[0] != nullptr) {
+        std::error_code ec;
+        const std::filesystem::path executablePath =
+            std::filesystem::weakly_canonical(std::filesystem::path(argv[0]), ec);
+        if (!ec) {
+            executableDir = executablePath.parent_path();
+        }
+    }
     // 初始化的同时, 检查 glfwInit 返回值. 防止初始时加载失败崩溃
     if (!glfwInit()) {
         std::cerr << "Failed to initialize GLFW" << std::endl;
@@ -81,17 +166,16 @@ int main() {
         &framebufferEncoding
     );
 
-    if (framebufferEncoding != GL_SRGB) {
-        std::cerr << "ERROR: sRGB framebuffer is not supported."
-                << std::endl;
-
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return -1;
+    // 默认 Framebuffer 不支持 sRGB 时降级运行而非直接退出（兼容远程桌面/部分驱动）
+    bool srgbFramebufferSupported = (framebufferEncoding == GL_SRGB);
+    if (srgbFramebufferSupported) {
+        // 启用硬件 sRGB 输出编码
+        glEnable(GL_FRAMEBUFFER_SRGB);
+    } else {
+        std::cerr << "WARNING: sRGB default framebuffer is not supported; "
+                     "continuing without hardware sRGB encoding."
+                  << std::endl;
     }
-
-    // 启用硬件 sRGB 输出编码
-    glEnable(GL_FRAMEBUFFER_SRGB);
 
     // 视口大小, window 内的位置: 从window左下角开始 
     // 查询到真实的 Framebuffer 尺寸
@@ -111,13 +195,13 @@ int main() {
         // 输入: 路径字符串（此处由 CMake 注入 SHADER_DIR 宏）；右侧为子文件名
         // 输出: 拼接后的跨平台路径对象
         // 作用: 自动处理路径分隔符，定位 shaders/ 目录下的着色器源码文件
-        const std::filesystem::path shaderDir(SHADER_DIR);
+        const std::filesystem::path shaderDir = resolveResourceDir(executableDir, SHADER_DIR);
         Shader shader(shaderDir / "basic.vert", shaderDir / "basic.frag");
         Shader lightShader(shaderDir / "light.vert",shaderDir / "light.frag");
         Shader depthShader(shaderDir / "depth.vert", shaderDir / "depth.frag");
 
         // 加载 Texture
-        const std::filesystem::path textureDir(TEXTURE_DIR);
+        const std::filesystem::path textureDir = resolveResourceDir(executableDir, TEXTURE_DIR);
         Texture catTexture(textureDir / "Cat03.jpg", TextureColorSpace::SRGB);   // channels == 3
         Texture mioTexture(textureDir / "mio11.png", TextureColorSpace::SRGB);   // channels == 4
 
@@ -185,7 +269,7 @@ int main() {
         GpuProfiler gpuProfiler;
 
         // Create obj (from imported)
-        const std::filesystem::path modelDir(MODEL_DIR);
+        const std::filesystem::path modelDir = resolveResourceDir(executableDir, MODEL_DIR);
 
         Model sampleModel(modelDir / "sample.obj");
 
@@ -207,84 +291,52 @@ int main() {
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);  // 规定实心展示
 
         
-        // 循环中修改, 所以需要放到循环可见的位置
-        constexpr GLint VIEW_POSITION_LOCATION = 11;
-
-        // 材质分量的对应location
-        constexpr GLint MATERIAL_AMBIENT_LOCATION = 12;
-        constexpr GLint MATERIAL_DIFFUSE_LOCATION = 13;
-        constexpr GLint MATERIAL_SPECULAR_LOCATION = 14;
-        constexpr GLint MATERIAL_SHININESS_LOCATION = 15; 
-
-        // Point Light
-        constexpr GLint LIGHT_POSITION_LOCATION = 5;
-        constexpr GLint LIGHT_COLOR_LOCATION = 6;
-
-        constexpr GLint LIGHT_CONSTANT_LOCATION = 7;
-        constexpr GLint LIGHT_LINEAR_LOCATION = 8;
-        constexpr GLint LIGHT_QUADRATIC_LOCATION = 9;
-        constexpr GLint LIGHT_INTENSITY_LOCATION = 10;
-
-        // Direction Light
-        constexpr GLint DIRECTIONAL_LIGHT_DIRECTION_LOCATION = 16;
-        constexpr GLint DIRECTIONAL_LIGHT_COLOR_LOCATION = 17;
-        constexpr GLint DIRECTIONAL_LIGHT_INTENSITY_LOCATION = 18;
-
         PointLight pointLight{};
         DirectionalLight directionalLight{};
 
         // point light properties
         shader.setVec3(
-            LIGHT_COLOR_LOCATION,
+            ShaderLocations::Main::LIGHT_COLOR,
             pointLight.color
         );
 
         shader.setFloat(
-            LIGHT_CONSTANT_LOCATION,
+            ShaderLocations::Main::LIGHT_CONSTANT,
             pointLight.attenuation.constant
         );
 
         shader.setFloat(
-            LIGHT_LINEAR_LOCATION,
+            ShaderLocations::Main::LIGHT_LINEAR,
             pointLight.attenuation.linear
         );
 
         shader.setFloat(
-            LIGHT_QUADRATIC_LOCATION,
+            ShaderLocations::Main::LIGHT_QUADRATIC,
             pointLight.attenuation.quadratic
         );
 
         shader.setFloat(
-            LIGHT_INTENSITY_LOCATION,
+            ShaderLocations::Main::LIGHT_INTENSITY,
             pointLight.intensity
         );
 
         // Direction Light
         shader.setVec3(
-            DIRECTIONAL_LIGHT_DIRECTION_LOCATION,
+            ShaderLocations::Main::DIRECTIONAL_LIGHT_DIRECTION,
             directionalLight.direction
         );
 
         shader.setVec3(
-            DIRECTIONAL_LIGHT_COLOR_LOCATION,
+            ShaderLocations::Main::DIRECTIONAL_LIGHT_COLOR,
             directionalLight.color
         );
 
         shader.setFloat(
-            DIRECTIONAL_LIGHT_INTENSITY_LOCATION,
+            ShaderLocations::Main::DIRECTIONAL_LIGHT_INTENSITY,
             directionalLight.intensity
         );
 
         // Light Space Matrix
-       constexpr GLint DEPTH_LIGHT_SPACE_MATRIX_LOCATION = 0;
-        constexpr GLint DEPTH_MODEL_MATRIX_LOCATION = 1;
-        constexpr GLint DEPTH_USE_INSTANCING_LOCATION = 2;
-
-        constexpr GLint MAIN_LIGHT_SPACE_MATRIX_LOCATION = 19;
-        constexpr GLint MAIN_USE_INSTANCING_LOCATION = 20;
-
-        constexpr GLuint SHADOW_MAP_TEXTURE_UNIT = 1;
-
         const glm::vec3 lightDirection =
             glm::normalize(directionalLight.direction);
 
@@ -309,18 +361,16 @@ int main() {
 
         // 方向光固定不变, 所以循环外设置即可
         shader.setMat4(
-            MAIN_LIGHT_SPACE_MATRIX_LOCATION,
+            ShaderLocations::Main::LIGHT_SPACE_MATRIX,
             lightSpaceMatrix
         );
 
         // Model - Plane
-        constexpr GLint MODEL_LOCATION = 1;
         Transform planeTransform;
         planeTransform.setPosition({0.0f, -0.5f, 0.0f});
         planeTransform.setScale({10.0f, 1.0f, 10.0f});
 
         // Model - Cube
-        constexpr GLint NORMAL_MATRIX_LOCATION = 4;
         Transform cubeTransform;
         cubeTransform.setPosition({0.0f, 0.0f, 0.0f});
 
@@ -345,7 +395,6 @@ int main() {
         };
 
         // View
-        constexpr GLint VIEW_LOCATION = 2;
         Camera camera(
             glm::vec3(0.0f, 4.0f, 3.0f), // position
             glm::vec3(0.0f, 0.0f, 0.0f), // target
@@ -356,7 +405,6 @@ int main() {
         InputController input(window, camera, pointLight);
 
         // Projection
-        constexpr GLint PROJECTION_LOCATION = 3;
         // 只有窗口尺寸变化时, 才需要更新projection
         // 后续控制部分需要放到循环体内, 因为每帧都更新
         int framebufferWidth = 0;
@@ -399,27 +447,33 @@ int main() {
                 );
 
             if (gammaToggled) {
-                if (input.gammaCorrectionEnabled()) {
-                    glEnable(GL_FRAMEBUFFER_SRGB);
-                } else {
-                    glDisable(GL_FRAMEBUFFER_SRGB);
-                }
+                if (srgbFramebufferSupported) {
+                    if (input.gammaCorrectionEnabled()) {
+                        glEnable(GL_FRAMEBUFFER_SRGB);
+                    } else {
+                        glDisable(GL_FRAMEBUFFER_SRGB);
+                    }
 
-                std::cout << "Gamma Correction: "
-                        << (input.gammaCorrectionEnabled() ? "ON" : "OFF")
-                        << std::endl;
+                    std::cout << "Gamma Correction: "
+                              << (input.gammaCorrectionEnabled() ? "ON" : "OFF")
+                              << std::endl;
+                } else {
+                    std::cout << "Gamma Correction toggle ignored: "
+                                 "sRGB default framebuffer is not supported."
+                              << std::endl;
+                }
             }
 
             // 每帧更新 Camera Uniform
-            shader.setMat4(VIEW_LOCATION, camera.viewMatrix());
-            shader.setVec3(VIEW_POSITION_LOCATION, camera.position());
+            shader.setMat4(ShaderLocations::Main::VIEW, camera.viewMatrix());
+            shader.setVec3(ShaderLocations::Main::VIEW_POSITION, camera.position());
             
             // Light uniform, 供shader计算其表面数值
-            shader.setVec3(LIGHT_POSITION_LOCATION, pointLight.position);
+            shader.setVec3(ShaderLocations::Main::LIGHT_POSITION, pointLight.position);
             
             // light 本身的位置, 变换以及本身的shader, 用于展示light自己
             lightTransform.setPosition(pointLight.position);
-            lightShader.setMat4(2, camera.viewMatrix());
+            lightShader.setMat4(ShaderLocations::Light::VIEW, camera.viewMatrix());
 
             // 检查窗口变化(frame大小, fov大小), 应用projection变换
             const float currentFov = camera.fovDegrees();
@@ -432,9 +486,9 @@ int main() {
 
                     const glm::mat4 projection = camera.projectionMatrix(aspect);
 
-                    shader.setMat4(PROJECTION_LOCATION, projection);
+                    shader.setMat4(ShaderLocations::Main::PROJECTION, projection);
                     // Light Shader
-                    lightShader.setMat4(3, projection);
+                    lightShader.setMat4(ShaderLocations::Light::PROJECTION, projection);
 
                     lastWidth = framebufferWidth;
                     lastHeight = framebufferHeight;
@@ -474,43 +528,41 @@ int main() {
                 depthShader.use();
 
                 depthShader.setMat4(
-                    DEPTH_LIGHT_SPACE_MATRIX_LOCATION,
+                    ShaderLocations::Depth::LIGHT_SPACE_MATRIX,
                     lightSpaceMatrix
                 );
 
                 // 普通物体使用 uModel
-                glProgramUniform1i(
-                    depthShader.id(),
-                    DEPTH_USE_INSTANCING_LOCATION,
-                    GL_FALSE
+                depthShader.setBool(
+                    ShaderLocations::Depth::USE_INSTANCING,
+                    false
                 );
 
                 // Draw Plane
                 depthShader.setMat4(
-                    DEPTH_MODEL_MATRIX_LOCATION,
+                    ShaderLocations::Depth::MODEL,
                     planeTransform.modelMatrix()
                 );
                 planeMesh.draw();
 
                 // Draw Cube
                 depthShader.setMat4(
-                    DEPTH_MODEL_MATRIX_LOCATION,
+                    ShaderLocations::Depth::MODEL,
                     cubeTransform.modelMatrix()
                 );
                 cubeMesh.draw();
 
                 // Draw Imported Model
                 depthShader.setMat4(
-                    DEPTH_MODEL_MATRIX_LOCATION,
+                    ShaderLocations::Depth::MODEL,
                     sampleTransform.modelMatrix()
                 );
                 sampleModel.draw();
 
                 // Draw Instanced Cubes
-                glProgramUniform1i(
-                    depthShader.id(),
-                    DEPTH_USE_INSTANCING_LOCATION,
-                    GL_TRUE
+                depthShader.setBool(
+                    ShaderLocations::Depth::USE_INSTANCING,
+                    true
                 );
                 cubeMesh.drawInstanced();
 
@@ -529,7 +581,7 @@ int main() {
             }
 
             // 绑定shadow map
-            shadowMap.bindForSampling(SHADOW_MAP_TEXTURE_UNIT);
+            shadowMap.bindForSampling(TextureUnits::SHADOW_MAP);
 
             // 清除窗口自身的深度缓冲 + 颜色缓冲
             glPushDebugGroup(
@@ -546,101 +598,98 @@ int main() {
 
             // 覆盖instance的transform矩阵, 还原原有矩阵
             // Default: ordinary model transformation
-            glProgramUniform1i(
-                shader.id(),
-                MAIN_USE_INSTANCING_LOCATION,
-                GL_FALSE
+            shader.setBool(
+                ShaderLocations::Main::USE_INSTANCING,
+                false
             );
 
             // Draw Plane
             {
-                shader.setMat4(MODEL_LOCATION, planeTransform.modelMatrix());
-                shader.setMat3(NORMAL_MATRIX_LOCATION, planeTransform.normalMatrix());
+                shader.setMat4(ShaderLocations::Main::MODEL, planeTransform.modelMatrix());
+                shader.setMat3(ShaderLocations::Main::NORMAL_MATRIX, planeTransform.normalMatrix());
 
-                mioTexture.bind(0);
+                mioTexture.bind(TextureUnits::DIFFUSE);
 
-                shader.setVec3(MATERIAL_AMBIENT_LOCATION, planeMaterial.ambient);
-                shader.setVec3(MATERIAL_DIFFUSE_LOCATION, planeMaterial.diffuse);
-                shader.setVec3(MATERIAL_SPECULAR_LOCATION, planeMaterial.specular);
-                shader.setFloat(MATERIAL_SHININESS_LOCATION, planeMaterial.shininess);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_AMBIENT, planeMaterial.ambient);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_DIFFUSE, planeMaterial.diffuse);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_SPECULAR, planeMaterial.specular);
+                shader.setFloat(ShaderLocations::Main::MATERIAL_SHININESS, planeMaterial.shininess);
 
                 planeMesh.draw();
             }
 
             // Draw Cube
             {
-                shader.setMat4(MODEL_LOCATION, cubeTransform.modelMatrix());
-                shader.setMat3(NORMAL_MATRIX_LOCATION, cubeTransform.normalMatrix());
+                shader.setMat4(ShaderLocations::Main::MODEL, cubeTransform.modelMatrix());
+                shader.setMat3(ShaderLocations::Main::NORMAL_MATRIX, cubeTransform.normalMatrix());
 
-                catTexture.bind(0);
+                catTexture.bind(TextureUnits::DIFFUSE);
 
-                shader.setVec3(MATERIAL_AMBIENT_LOCATION, cubeMaterial.ambient);
-                shader.setVec3(MATERIAL_DIFFUSE_LOCATION, cubeMaterial.diffuse);
-                shader.setVec3(MATERIAL_SPECULAR_LOCATION, cubeMaterial.specular);
-                shader.setFloat(MATERIAL_SHININESS_LOCATION, cubeMaterial.shininess);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_AMBIENT, cubeMaterial.ambient);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_DIFFUSE, cubeMaterial.diffuse);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_SPECULAR, cubeMaterial.specular);
+                shader.setFloat(ShaderLocations::Main::MATERIAL_SHININESS, cubeMaterial.shininess);
 
                 cubeMesh.draw();
             }
 
             // Draw Instanced Cubes
             {
-                glProgramUniform1i(
-                    shader.id(),
-                    MAIN_USE_INSTANCING_LOCATION,
-                    GL_TRUE
+                shader.setBool(
+                    ShaderLocations::Main::USE_INSTANCING,
+                    true
                 );
 
-                catTexture.bind(0);
+                catTexture.bind(TextureUnits::DIFFUSE);
 
                 shader.setVec3(
-                    MATERIAL_AMBIENT_LOCATION,
+                    ShaderLocations::Main::MATERIAL_AMBIENT,
                     cubeMaterial.ambient
                 );
 
                 shader.setVec3(
-                    MATERIAL_DIFFUSE_LOCATION,
+                    ShaderLocations::Main::MATERIAL_DIFFUSE,
                     cubeMaterial.diffuse
                 );
 
                 shader.setVec3(
-                    MATERIAL_SPECULAR_LOCATION,
+                    ShaderLocations::Main::MATERIAL_SPECULAR,
                     cubeMaterial.specular
                 );
 
                 shader.setFloat(
-                    MATERIAL_SHININESS_LOCATION,
+                    ShaderLocations::Main::MATERIAL_SHININESS,
                     cubeMaterial.shininess
                 );
 
                 cubeMesh.drawInstanced();
 
                 // Restore ordinary drawing mode
-                glProgramUniform1i(
-                    shader.id(),
-                    MAIN_USE_INSTANCING_LOCATION,
-                    GL_FALSE
+                shader.setBool(
+                    ShaderLocations::Main::USE_INSTANCING,
+                    false
                 );
             }
 
             // Draw Imported Model
             {
-                shader.setMat4(MODEL_LOCATION, sampleTransform.modelMatrix());
-                shader.setMat3(NORMAL_MATRIX_LOCATION, sampleTransform.normalMatrix());
+                shader.setMat4(ShaderLocations::Main::MODEL, sampleTransform.modelMatrix());
+                shader.setMat3(ShaderLocations::Main::NORMAL_MATRIX, sampleTransform.normalMatrix());
 
-                catTexture.bind(0);
+                catTexture.bind(TextureUnits::DIFFUSE);
 
-                shader.setVec3(MATERIAL_AMBIENT_LOCATION, cubeMaterial.ambient);
-                shader.setVec3(MATERIAL_DIFFUSE_LOCATION, cubeMaterial.diffuse);
-                shader.setVec3(MATERIAL_SPECULAR_LOCATION, cubeMaterial.specular);
-                shader.setFloat(MATERIAL_SHININESS_LOCATION, cubeMaterial.shininess);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_AMBIENT, cubeMaterial.ambient);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_DIFFUSE, cubeMaterial.diffuse);
+                shader.setVec3(ShaderLocations::Main::MATERIAL_SPECULAR, cubeMaterial.specular);
+                shader.setFloat(ShaderLocations::Main::MATERIAL_SHININESS, cubeMaterial.shininess);
 
                 sampleModel.draw();
             }
 
             // Draw Light Source
             {
-                lightShader.setMat4(1, lightTransform.modelMatrix());
-                lightShader.setVec3(4, pointLight.color);
+                lightShader.setMat4(ShaderLocations::Light::MODEL, lightTransform.modelMatrix());
+                lightShader.setVec3(ShaderLocations::Light::COLOR, pointLight.color);
                 lightShader.use();
 
                 cubeMesh.draw();

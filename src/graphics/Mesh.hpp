@@ -49,8 +49,9 @@ private:
     GLsizei indexCount_ = 0;
     GLsizei instanceCount_ = 0;
 
-    // Instance Buffer
+    // Instance Buffers
     GLuint instanceVBO_ = 0;
+    GLuint instanceNormalVBO_ = 0;
 
     void release() noexcept;
 };

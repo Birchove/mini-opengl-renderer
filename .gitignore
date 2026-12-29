@@ -35,3 +35,6 @@ Desktop.ini
 
 # Optional local Python environment used to generate GLAD
 /.venv/
+
+# Graphics debugger capture files (large binary artifacts)
+*.rdc

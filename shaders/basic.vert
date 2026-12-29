@@ -5,6 +5,7 @@ layout (location = 0) in vec3 aPos; // 拿到CPU中的顶点数据(VOA)
 layout (location = 1) in vec3 aNormal;  // 顶点法线：对应 VAO 1 号槽位
 layout (location = 2) in vec2 aTexCoord;  // 纹理坐标UV, 对应到VOA2号槽位
 layout (location = 3) in mat4 aInstanceModel; // in 中 mat4 占用四格, 即Location 3、4、5、6
+layout (location = 7) in mat3 aInstanceNormalMatrix; // 预计算的实例法线矩阵, 占用Location 7、8、9
 
 // 这部分是uniform变量, 只要是不同的buffer object, 存储空间就不同, location就可重
 layout (location = 1) uniform mat4 uModel; 
@@ -45,9 +46,9 @@ void main()
     // 单独提取前3维, 节省计算资源, 交给frag的光栅化插值不需要w分量
     vs_out.worldPosition = worldPosition.xyz;
         
-    // 实例化矩阵可能不同，因此根据当前 Model Matrix 计算法线矩阵
+    // 实例化法线矩阵已在 CPU 端按实例预计算并随缓冲上传，避免逐顶点求逆
     mat3 normalMatrix = uUseInstancing
-        ? transpose(inverse(mat3(modelMatrix)))
+        ? aInstanceNormalMatrix
         : uNormalMatrix;
         // 变换到对应世界中的法线坐标
     // 这里不需要normalization, 因为vert shader进入frag shader时

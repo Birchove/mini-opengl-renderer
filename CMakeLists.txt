@@ -79,8 +79,15 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(assimp)
 
-# GLAD 2 generates the OpenGL loader with the project uv venv.
-set(Python_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/.venv/Scripts/python.exe")
+# Prefer project-local virtualenv Python for GLAD 2 if present; otherwise let CMake find Python 3.
+if(WIN32)
+    set(_VENV_PYTHON "${CMAKE_CURRENT_SOURCE_DIR}/.venv/Scripts/python.exe")
+else()
+    set(_VENV_PYTHON "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin/python")
+endif()
+if(EXISTS "${_VENV_PYTHON}")
+    set(Python_EXECUTABLE "${_VENV_PYTHON}")
+endif()
 
 glad_add_library(glad_gl_core_46 STATIC REPRODUCIBLE API gl:core=4.6)
 
@@ -115,9 +122,20 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders"
-    TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/textures"
-    MODEL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets/models"
+    SHADER_DIR="shaders"
+    TEXTURE_DIR="assets/textures"
+    MODEL_DIR="assets/models"
+)
+
+# Copy runtime shaders and assets next to the executable so builds remain portable.
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/shaders"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets"
+    COMMENT "Copying shaders and assets to output directory"
 )
 
 if(MSVC)
