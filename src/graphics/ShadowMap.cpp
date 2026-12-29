@@ -37,6 +37,21 @@ ShadowMap::ShadowMap(GLsizei width, GLsizei height)
         );
     }
 
+    // Label OpenGL objects for graphics debugging
+    glObjectLabel(
+        GL_TEXTURE,
+        depthTexture_,
+        -1,
+        "Shadow Map Depth Texture"
+    );
+
+    glObjectLabel(
+        GL_FRAMEBUFFER,
+        framebuffer_,
+        -1,
+        "Shadow Map FBO"
+    );
+
     // 分配深度纹理存储
     glTextureStorage2D(
         depthTexture_,

@@ -394,6 +394,13 @@ int main() {
             // Shadow Pass
             if (framebufferWidth > 0 && framebufferHeight > 0) {
 
+                glPushDebugGroup(
+                    GL_DEBUG_SOURCE_APPLICATION,
+                    1,
+                    -1,
+                    "Shadow Pass"
+                );
+
                 // 1. Bind Shadow Map
                 shadowMap.bindForWriting();
 
@@ -446,12 +453,22 @@ int main() {
                     framebufferWidth,
                     framebufferHeight
                 );
+
+                // debug信息pop
+                glPopDebugGroup();
             }
 
             // 绑定shadow map
             shadowMap.bindForSampling(SHADOW_MAP_TEXTURE_UNIT);
 
             // 清除窗口自身的深度缓冲 + 颜色缓冲
+            glPushDebugGroup(
+                GL_DEBUG_SOURCE_APPLICATION,
+                2,
+                -1,
+                "Main Pass"
+            );      // 标记debug
+            
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);    // 清空color空间的缓存, 状态使用
 
             // 因为同时用了lightshader, 所以需要在循环内use()
@@ -510,6 +527,8 @@ int main() {
 
                 cubeMesh.draw();
             }
+            // debug部分pop
+            glPopDebugGroup();
 
             // gpu结束计时
             gpuProfiler.endFrame();
@@ -576,7 +595,7 @@ int main() {
                 profileWindowStart = reportNow;
             }
             
-            
+
             // 更新画面
             glfwSwapBuffers(window);    // double buffer[双缓冲绘图], 使得整个图像可以瞬间被显示.
                                         // 前缓冲在屏幕展示, 后缓冲计算下一个屏幕图像, 交换后完成更新
