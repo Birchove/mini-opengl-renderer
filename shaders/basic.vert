@@ -4,6 +4,7 @@
 layout (location = 0) in vec3 aPos; // 拿到CPU中的顶点数据(VOA)
 layout (location = 1) in vec3 aNormal;  // 顶点法线：对应 VAO 1 号槽位
 layout (location = 2) in vec2 aTexCoord;  // 纹理坐标UV, 对应到VOA2号槽位
+layout (location = 3) in mat4 aInstanceModel; // in 中 mat4 占用四格, 即Location 3、4、5、6
 
 // 这部分是uniform变量, 只要是不同的buffer object, 存储空间就不同, location就可重
 layout (location = 1) uniform mat4 uModel; 
@@ -16,6 +17,9 @@ layout (location = 4) uniform mat3 uNormalMatrix;
 
 // Shadow uniform
 layout(location = 19) uniform mat4 uLightSpaceMatrix;
+
+// 是否属于instance
+layout(location = 20) uniform bool uUseInstancing;
 
 // 定义结构体同时声明一个实例
 // GLSL 里的 Interface Block（接口块）
@@ -30,16 +34,26 @@ out VS_OUT {
 
 void main()
 {
+    // 普通绘制使用 uModel，实例化绘制使用 aInstanceModel
+    mat4 modelMatrix = uUseInstancing
+        ? aInstanceModel
+        : uModel;
+
     // local space -> world space
-    vec4 worldPosition = uModel * vec4(aPos, 1.0);
+    vec4 worldPosition = modelMatrix * vec4(aPos, 1.0);
 
     // 单独提取前3维, 节省计算资源, 交给frag的光栅化插值不需要w分量
     vs_out.worldPosition = worldPosition.xyz;
+        
+    // 实例化矩阵可能不同，因此根据当前 Model Matrix 计算法线矩阵
+    mat3 normalMatrix = uUseInstancing
+        ? transpose(inverse(mat3(modelMatrix)))
+        : uNormalMatrix;
         // 变换到对应世界中的法线坐标
     // 这里不需要normalization, 因为vert shader进入frag shader时
     // 需要先进行插值计算, 插值得到的中间像素的向量一定小于1
     // 在Frag中做normalization才是(必需的)正确的
-    vs_out.worldNormal = uNormalMatrix * aNormal;
+    vs_out.worldNormal = normalMatrix * aNormal;
     
     vs_out.texCoord = aTexCoord;
 

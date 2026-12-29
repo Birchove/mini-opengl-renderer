@@ -3,9 +3,11 @@
 
 #pragma once
 
-#include "graphics/MeshData.hpp"
+#include "MeshData.hpp"
 
 #include <glad/gl.h>
+
+#include <span>
 
 // final 表示本class不能被继承.
 // 即, 组合优于继承的理念
@@ -20,10 +22,23 @@ public:
     Mesh(Mesh&& other) noexcept;
     Mesh& operator=(Mesh&& other) noexcept;
 
+    // 普通绘制
     void draw() const noexcept;
+
+    // 增加实例化绘制
+    void drawInstanced() const noexcept;
+
+    // 因为不同的instance可能对应的变换不同, 所以需要规定实例变换
+    void setInstanceTransforms(
+        std::span<const glm::mat4> transforms
+    );
 
     [[nodiscard]] GLsizei indexCount() const noexcept {
         return indexCount_;
+    }
+
+    [[nodiscard]] GLsizei instanceCount() const noexcept {
+        return instanceCount_;
     }
 
 private:
@@ -32,6 +47,10 @@ private:
     GLuint ebo_ = 0;
 
     GLsizei indexCount_ = 0;
+    GLsizei instanceCount_ = 0;
+
+    // Instance Buffer
+    GLuint instanceVBO_ = 0;
 
     void release() noexcept;
 };

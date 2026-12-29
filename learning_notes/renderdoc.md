@@ -43,3 +43,43 @@ RenderDoc 展示的信息并不是由 GPU 主动“打包汇报”的，而是�
 5. 注意, 安装的qrenderdoc.exe是gui界面; renderdoc是命令行工具.
 
 
+## 五. 代码调试标记：`glPushDebugGroup` 与 `glPopDebugGroup`
+
+在 RenderDoc 中，添加调试标记**不是必须的，但非常推荐**。即使不加任何调试函数，RenderDoc 依然可以正常抓帧、回放、查看纹理和调试 Shader。两者的主要区别在于 **Event Browser** 的可读性：
+
+- **不加标记**：左侧列表会显示一长串扁平的 `glClear`、`glDrawElements`、`glDrawArrays`，当 Render Pass 和物体增多时，很难快速区分某条绘制命令属于哪个阶段。
+- **加上标记**：相关调用会被组织成**可折叠、带名称的树状分组**，便于一眼定位到对应的渲染阶段或物体批次。
+
+### 5.1 应该在哪里补充？
+
+按渲染逻辑的**层级边界**成对调用（支持任意嵌套）：
+
+1. **Render Pass 级别（最推荐）**：在每个主要渲染阶段前后包裹一层，例如 `Shadow Map Pass`、`Main Scene Pass`、`Skybox Pass`、`Post-Processing Pass`、`ImGui Pass`。
+2. **物体或批次级别（可选）**：当某个 Pass 内的 DrawCall 较多时，可以在其内部继续嵌套分组（如 `Opaque Objects`、`Floor`、`Debug Lights`）。只需要包裹会产生绘制或清屏的区块，无需给零碎的状态切换打标记。
+
+### 5.2 推荐写法：RAII 作用域封装
+
+直接手写成对的 `glPushDebugGroup` 与 `glPopDebugGroup` 容易在函数提前 `return` 时遗漏 `Pop`，导致分组层级错乱。在 OpenGL 4.3+ / 4.6 Core Profile 中，推荐用轻量 RAII 结构体绑定到 C++ 作用域生命周期：
+
+```cpp
+#include <glad/gl.h>
+#include <string_view>
+
+struct ScopedDebugGroup {
+    explicit ScopedDebugGroup(std::string_view label, GLuint id = 0) noexcept {
+        glPushDebugGroup(
+            GL_DEBUG_SOURCE_APPLICATION,
+            id,
+            static_cast<GLsizei>(label.size()),
+            label.data()
+        );
+    }
+
+    ~ScopedDebugGroup() noexcept {
+        glPopDebugGroup();
+    }
+
+    ScopedDebugGroup(const ScopedDebugGroup&) = delete;
+    ScopedDebugGroup& operator=(const ScopedDebugGroup&) = delete;
+};
+```

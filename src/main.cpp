@@ -29,6 +29,7 @@
 #include <iomanip>
 #include <chrono>
 #include <cstdint>
+#include <vector>
 
 // 调整window大小时, 视口大小应同步改变.
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
@@ -124,6 +125,58 @@ int main() {
         Mesh planeMesh(primitives::makePlane());
         Mesh cubeMesh(primitives::makeCube());
 
+        // 实例化绘制16个cube
+        // Create Cube Instances
+        std::vector<glm::mat4> cubeInstanceTransforms;
+        cubeInstanceTransforms.reserve(16);
+
+        // 在场景外围排列 16 个 Cube，保留中央区域给原有物体
+        for (int x = -2; x <= 2; ++x) {
+            for (int z = -2; z <= 2; ++z) {
+
+                // 只保留外围一圈
+                if (x > -2 && x < 2 && z > -2 && z < 2) {
+                    continue;
+                }
+
+                glm::mat4 model(1.0f);
+
+                // Translation
+                model = glm::translate(
+                    model,
+                    glm::vec3(
+                        static_cast<float>(x) * 1.7f,
+                        -0.225f,
+                        static_cast<float>(z) * 1.7f
+                    )
+                );
+
+                // Rotation
+                const float angle = glm::radians(
+                    static_cast<float>((x - z) * 10)
+                );
+
+                model = glm::rotate(
+                    model,
+                    angle,
+                    glm::vec3(0.0f, 1.0f, 0.0f)
+                );
+
+                // Uniform Scale
+                model = glm::scale(
+                    model,
+                    glm::vec3(0.55f)
+                );
+
+                cubeInstanceTransforms.push_back(model);
+            }
+        }
+
+        // Upload instance transforms once
+        cubeMesh.setInstanceTransforms(cubeInstanceTransforms);
+        
+        // ---------------- 16 cube 创建完成 --------------
+        
         // 创建阴影贴图
         // Create Shadow Map
         ShadowMap shadowMap(2048, 2048);
@@ -223,10 +276,12 @@ int main() {
         );
 
         // Light Space Matrix
-        constexpr GLint DEPTH_LIGHT_SPACE_MATRIX_LOCATION = 0;
+       constexpr GLint DEPTH_LIGHT_SPACE_MATRIX_LOCATION = 0;
         constexpr GLint DEPTH_MODEL_MATRIX_LOCATION = 1;
+        constexpr GLint DEPTH_USE_INSTANCING_LOCATION = 2;
 
         constexpr GLint MAIN_LIGHT_SPACE_MATRIX_LOCATION = 19;
+        constexpr GLint MAIN_USE_INSTANCING_LOCATION = 20;
 
         constexpr GLuint SHADOW_MAP_TEXTURE_UNIT = 1;
 
@@ -423,6 +478,13 @@ int main() {
                     lightSpaceMatrix
                 );
 
+                // 普通物体使用 uModel
+                glProgramUniform1i(
+                    depthShader.id(),
+                    DEPTH_USE_INSTANCING_LOCATION,
+                    GL_FALSE
+                );
+
                 // Draw Plane
                 depthShader.setMat4(
                     DEPTH_MODEL_MATRIX_LOCATION,
@@ -443,6 +505,14 @@ int main() {
                     sampleTransform.modelMatrix()
                 );
                 sampleModel.draw();
+
+                // Draw Instanced Cubes
+                glProgramUniform1i(
+                    depthShader.id(),
+                    DEPTH_USE_INSTANCING_LOCATION,
+                    GL_TRUE
+                );
+                cubeMesh.drawInstanced();
 
                 // 5. Restore default framebuffer
                 glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -474,6 +544,14 @@ int main() {
             // 因为同时用了lightshader, 所以需要在循环内use()
             shader.use();
 
+            // 覆盖instance的transform矩阵, 还原原有矩阵
+            // Default: ordinary model transformation
+            glProgramUniform1i(
+                shader.id(),
+                MAIN_USE_INSTANCING_LOCATION,
+                GL_FALSE
+            );
+
             // Draw Plane
             {
                 shader.setMat4(MODEL_LOCATION, planeTransform.modelMatrix());
@@ -502,6 +580,46 @@ int main() {
                 shader.setFloat(MATERIAL_SHININESS_LOCATION, cubeMaterial.shininess);
 
                 cubeMesh.draw();
+            }
+
+            // Draw Instanced Cubes
+            {
+                glProgramUniform1i(
+                    shader.id(),
+                    MAIN_USE_INSTANCING_LOCATION,
+                    GL_TRUE
+                );
+
+                catTexture.bind(0);
+
+                shader.setVec3(
+                    MATERIAL_AMBIENT_LOCATION,
+                    cubeMaterial.ambient
+                );
+
+                shader.setVec3(
+                    MATERIAL_DIFFUSE_LOCATION,
+                    cubeMaterial.diffuse
+                );
+
+                shader.setVec3(
+                    MATERIAL_SPECULAR_LOCATION,
+                    cubeMaterial.specular
+                );
+
+                shader.setFloat(
+                    MATERIAL_SHININESS_LOCATION,
+                    cubeMaterial.shininess
+                );
+
+                cubeMesh.drawInstanced();
+
+                // Restore ordinary drawing mode
+                glProgramUniform1i(
+                    shader.id(),
+                    MAIN_USE_INSTANCING_LOCATION,
+                    GL_FALSE
+                );
             }
 
             // Draw Imported Model
