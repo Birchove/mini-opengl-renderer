@@ -40,3 +40,6 @@ RenderDoc 展示的信息并不是由 GPU 主动“打包汇报”的，而是�
 2. **抓取一帧**：在渲染器运行过程中按下 `F12`（或 `PrintScreen`），程序界面左上角会提示已捕获的帧。
 3. **离线分析**：关闭渲染器，回到 RenderDoc 主界面双击刚生成的 `.rdc` 缩略图，即可开始逐 DrawCall 排查问题。
 4. **常见问题提示**：OpenGL 项目需确保使用 **Core Profile** 上下文（RenderDoc 对旧版固定管线 Compatibility Profile 支持有限）。
+5. 注意, 安装的qrenderdoc.exe是gui界面; renderdoc是命令行工具.
+
+
