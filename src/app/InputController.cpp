@@ -52,10 +52,31 @@ bool InputController::process(float deltaTime) {
         glfwSetWindowShouldClose(window_, true);
     }
 
+    processCursorToggle();
     processCameraMovement(deltaTime);
     processLightMovement(deltaTime);
 
     return processGammaToggle();
+}
+
+
+// Cursor Capture Toggle
+void InputController::processCursorToggle() {
+    const bool pressed =
+        glfwGetKey(window_, GLFW_KEY_TAB) == GLFW_PRESS;
+
+    if (pressed && !cursorToggleKeyWasPressed_) {
+        cursorCaptured_ = !cursorCaptured_;
+        glfwSetInputMode(
+            window_,
+            GLFW_CURSOR,
+            cursorCaptured_ ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL
+        );
+        // 重新捕获时重置基准位置，避免视角跳变
+        firstMouse_ = true;
+    }
+
+    cursorToggleKeyWasPressed_ = pressed;
 }
 
 
@@ -150,6 +171,9 @@ void InputController::handleMouseMovement(
     double xpos,
     double ypos
 ) {
+    if (!cursorCaptured_)
+        return;
+
     if (firstMouse_) {
         lastX_ = xpos;
         lastY_ = ypos;

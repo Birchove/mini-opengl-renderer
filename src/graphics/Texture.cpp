@@ -27,7 +27,18 @@ Texture::Texture(
     int width = 0, height = 0, channels = 0;
 
     const std::string pathStr = path.string();
-    unsigned char* data = stbi_load(pathStr.c_str(), &width, &height, &channels, 0);
+
+    // OpenGL Core 只有 RGB/RGBA 的 sRGB 格式。
+    // 灰度图作为颜色纹理加载时，由 stb_image 扩展为 RGB（带 alpha 时扩展为 RGBA）。
+    // Linear 数据贴图保持原始通道数。
+    int desiredChannels = 0;
+    if (colorSpace == TextureColorSpace::SRGB &&
+        stbi_info(pathStr.c_str(), &width, &height, &channels) &&
+        channels < 3) {
+        desiredChannels = (channels == 1) ? 3 : 4;
+    }
+
+    unsigned char* data = stbi_load(pathStr.c_str(), &width, &height, &channels, desiredChannels);
     // 从磁盘解码图片为原始像素字节数组, 宽/高/通道数 存入对应变量
 
     // 检查是否正常解析
@@ -35,10 +46,15 @@ Texture::Texture(
         throw std::runtime_error("ERROR::TEXTURE::LOAD_FAILED: " + pathStr);
     }
 
+    // stbi_load 写回的 channels 始终是文件原始通道数，这里改用实际解码出的通道数
+    if (desiredChannels != 0) {
+        channels = desiredChannels;
+    }
+
     // 自动兼容不同通道数图片
     GLenum format = GL_RGB;         // CPU 格式
     GLenum internalFormat = GL_RGB8;    // GPU 格式
-    // 只有多通道可能是sRGB纹理
+    // 兜底：sRGB 纹理必须是 RGB 或 RGBA
     if (colorSpace == TextureColorSpace::SRGB && channels < 3) {
         stbi_image_free(data);
         throw std::runtime_error(

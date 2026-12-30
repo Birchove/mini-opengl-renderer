@@ -54,6 +54,7 @@ private:
     void processCameraMovement(float deltaTime);
     void processLightMovement(float deltaTime);
     bool processGammaToggle();
+    void processCursorToggle();
 
     void handleMouseMovement(double xpos, double ypos);
     void handleMouseScroll(double yOffset);
@@ -68,6 +69,8 @@ private:
     bool firstMouse_ = true;
     double lastX_ = 0.0;
     double lastY_ = 0.0;
+    bool cursorCaptured_ = true;
+    bool cursorToggleKeyWasPressed_ = false;
 
     // Gamma State
     bool gammaCorrectionEnabled_ = true;

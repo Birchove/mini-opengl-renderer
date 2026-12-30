@@ -284,6 +284,7 @@ void renderMainPass(
     const ShadowMap& shadowMap,
     const Shader& shader,
     const Shader& lightShader,
+    const Texture& groundTexture,
     const Texture& mioTexture,
     const Texture& catTexture,
     const Mesh& planeMesh,
@@ -310,7 +311,7 @@ void renderMainPass(
     // Draw Plane
     shader.setMat4(ShaderLocations::Main::MODEL, planeTransform.modelMatrix());
     shader.setMat3(ShaderLocations::Main::NORMAL_MATRIX, planeTransform.normalMatrix());
-    mioTexture.bind(TextureUnits::DIFFUSE);
+    groundTexture.bind(TextureUnits::DIFFUSE);
     applyMaterial(shader, planeMaterial);
     planeMesh.draw();
 
@@ -332,7 +333,7 @@ void renderMainPass(
     // Draw Imported Model
     shader.setMat4(ShaderLocations::Main::MODEL, sampleTransform.modelMatrix());
     shader.setMat3(ShaderLocations::Main::NORMAL_MATRIX, sampleTransform.normalMatrix());
-    catTexture.bind(TextureUnits::DIFFUSE);
+    mioTexture.bind(TextureUnits::DIFFUSE);
     applyMaterial(shader, cubeMaterial);
     sampleModel.draw();
 
@@ -407,6 +408,7 @@ int main(int argc, char* argv[]) {
         const std::filesystem::path textureDir = resolveResourceDir(executableDir, TEXTURE_DIR);
         Texture catTexture(textureDir / "Cat03.jpg", TextureColorSpace::SRGB);  // 3 channels
         Texture mioTexture(textureDir / "mio11.png", TextureColorSpace::SRGB);  // 4 channels
+        Texture groundTexture(textureDir / "concrete_pavement_disp_2k.png", TextureColorSpace::SRGB);  // 1 channel, expanded to RGB
 
         Mesh planeMesh(primitives::makePlane());
         Mesh cubeMesh(primitives::makeCube());
@@ -560,6 +562,7 @@ int main(int argc, char* argv[]) {
                 shadowMap,
                 shader,
                 lightShader,
+                groundTexture,
                 mioTexture,
                 catTexture,
                 planeMesh,

@@ -38,3 +38,6 @@ Desktop.ini
 
 # Graphics debugger capture files (large binary artifacts)
 *.rdc
+
+#record
+record.mp4
